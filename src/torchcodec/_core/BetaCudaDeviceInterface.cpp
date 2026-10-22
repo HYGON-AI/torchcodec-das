@@ -116,10 +116,12 @@ static UniqueCUvideodecoder create_decoder(
   decoder_params.ulWidth = video_format->coded_width;
   decoder_params.ulMaxHeight = video_format->coded_height;
   decoder_params.ulMaxWidth = video_format->coded_width;
-  decoder_params.ulTargetHeight =
-      video_format->display_area.bottom - video_format->display_area.top;
-  decoder_params.ulTargetWidth =
-      video_format->display_area.right - video_format->display_area.left;
+  // MacCodec needs an even NV12/P016 target surface. Keep display_area at
+  // the visible size; color conversion crops the padded surface back to it.
+  decoder_params.ulTargetHeight = round_up_to_even(
+      video_format->display_area.bottom - video_format->display_area.top);
+  decoder_params.ulTargetWidth = round_up_to_even(
+      video_format->display_area.right - video_format->display_area.left);
   decoder_params.ulNumDecodeSurfaces = video_format->min_num_decode_surfaces;
   // We should only ever need 1 output surface, since we process frames
   // sequentially, and we always unmap the previous frame before mapping a new

@@ -442,12 +442,12 @@ class TestCoreVideoDecoderTransformOps:
         with contextlib.ExitStack() as stack:
             ffmpeg_cli = "ffmpeg"
 
-            if os.environ.get("IN_FBCODE_TORCHCODEC") == "1":
-                import importlib.resources
+            # if os.environ.get("IN_FBCODE_TORCHCODEC") == "1":
+            #     import importlib.resources
 
-                ffmpeg_cli = stack.enter_context(
-                    importlib.resources.path(__package__, "ffmpeg")
-                )
+            #     ffmpeg_cli = stack.enter_context(
+            #         importlib.resources.path(__package__, "ffmpeg")
+            #     )
 
             command = [
                 ffmpeg_cli,

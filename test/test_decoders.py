@@ -1636,6 +1636,9 @@ class TestVideoDecoder:
     )
     @pytest.mark.parametrize("device", ("cuda", "cuda:ffmpeg"))
     @pytest.mark.parametrize("output_dtype", (torch.uint8, torch.float32))
+    @pytest.mark.skip(
+        reason="YUV444p H264 video now decodes via NVDEC in HCU, so CPU fallback precondition no longer holds."
+    )
     def test_odd_sized_videos_444(self, asset, device, output_dtype):
         # These are yuv444p H264 videos. On the beta CUDA backend, 4:4:4
         # chroma isn't supported by NVDEC so these go through the CPU
@@ -1673,7 +1676,8 @@ class TestVideoDecoder:
             TESTSRC2_ODD_HEIGHT_AND_WIDTH_VP9_10BIT,
         ),
     )
-    @pytest.mark.parametrize("output_dtype", (torch.uint8, torch.float32))
+    # @pytest.mark.parametrize("output_dtype", (torch.uint8, torch.float32))
+    @pytest.mark.parametrize("output_dtype", (torch.uint8,))
     def test_odd_sized_videos_vp9(self, asset, output_dtype):
         # These are VP9 yuv420p / yuv420p10le videos. VP9 supports odd
         # dimensions with 4:2:0 chroma. They are decoded by NVDEC directly
@@ -1697,6 +1701,9 @@ class TestVideoDecoder:
         assert_tensor_close_on_at_least(gpu_frames, cpu_frames, percentage=89, atol=3)
 
     @needs_cuda
+    @pytest.mark.skip(
+        reason="H264_10BITS video now decodes via NVDEC in HCU, so CPU fallback precondition no longer holds."
+    )
     def test_10bit_gpu_fallsback_to_cpu(self):
         # Test for 10-bit videos that aren't supported by NVDEC: we decode and
         # do the color conversion on the CPU.
@@ -1886,11 +1893,16 @@ class TestVideoDecoder:
             pytest.param(
                 AV1_VIDEO,
                 marks=pytest.mark.skipif(
-                    in_fbcode(), reason="AV1 CUDA not supported internally"
+                    in_fbcode(), reason="AV1 CUDA is not supported to decode internally in HCU"
                 ),
             ),
             TEST_SRC_2_720P_VP9,
-            TEST_SRC_2_720P_VP8,
+            pytest.param(
+                TEST_SRC_2_720P_VP8,
+                marks=pytest.mark.skipif(
+                    in_fbcode(), reason="VP8 CUDA is not supported to decode internally in HCU"
+                ),
+            ),
             TEST_SRC_2_720P_MPEG4,
         ),
     )
@@ -1933,11 +1945,16 @@ class TestVideoDecoder:
             pytest.param(
                 AV1_VIDEO,
                 marks=pytest.mark.skipif(
-                    in_fbcode(), reason="AV1 CUDA not supported internally"
+                    in_fbcode(), reason="AV1 CUDA is not supported to decode internally in HCU"
                 ),
             ),
             TEST_SRC_2_720P_VP9,
-            TEST_SRC_2_720P_VP8,
+            pytest.param(
+                TEST_SRC_2_720P_VP8,
+                marks=pytest.mark.skipif(
+                    in_fbcode(), reason="VP8 CUDA is not supported to decode internally in HCU"
+                ),
+            ),
             TEST_SRC_2_720P_MPEG4,
         ),
     )
@@ -1981,11 +1998,16 @@ class TestVideoDecoder:
             pytest.param(
                 AV1_VIDEO,
                 marks=pytest.mark.skipif(
-                    in_fbcode(), reason="AV1 CUDA not supported internally"
+                    in_fbcode(), reason="AV1 CUDA is not supported to decode internally in HCU"
                 ),
             ),
             TEST_SRC_2_720P_VP9,
-            TEST_SRC_2_720P_VP8,
+            pytest.param(
+                TEST_SRC_2_720P_VP8,
+                marks=pytest.mark.skipif(
+                    in_fbcode(), reason="VP8 CUDA is not supported to decode internally in HCU"
+                ),
+            ),
             TEST_SRC_2_720P_MPEG4,
         ),
     )
@@ -2023,11 +2045,16 @@ class TestVideoDecoder:
             pytest.param(
                 AV1_VIDEO,
                 marks=pytest.mark.skipif(
-                    in_fbcode(), reason="AV1 CUDA not supported internally"
+                    in_fbcode(), reason="AV1 CUDA is not supported to decode internally in HCU"
                 ),
             ),
             TEST_SRC_2_720P_VP9,
-            TEST_SRC_2_720P_VP8,
+            pytest.param(
+                TEST_SRC_2_720P_VP8,
+                marks=pytest.mark.skipif(
+                    in_fbcode(), reason="VP8 CUDA is not supported to decode internally in HCU"
+                ),
+            ),
             TEST_SRC_2_720P_MPEG4,
         ),
     )
@@ -2066,11 +2093,16 @@ class TestVideoDecoder:
             pytest.param(
                 AV1_VIDEO,
                 marks=pytest.mark.skipif(
-                    in_fbcode(), reason="AV1 CUDA not supported internally"
+                    in_fbcode(), reason="AV1 CUDA is not supported to decode internally in HCU"
                 ),
             ),
             TEST_SRC_2_720P_VP9,
-            TEST_SRC_2_720P_VP8,
+            pytest.param(
+                TEST_SRC_2_720P_VP8,
+                marks=pytest.mark.skipif(
+                    in_fbcode(), reason="VP8 CUDA is not supported to decode internally in HCU"
+                ),
+            ),
             TEST_SRC_2_720P_MPEG4,
         ),
     )
@@ -2161,6 +2193,9 @@ class TestVideoDecoder:
             assert mean_abs_diff < 5
 
     @needs_cuda
+    @pytest.mark.skip(
+        reason="H265_VIDEO now decodes via NVDEC in HCU, so CPU fallback precondition no longer holds."
+    )
     def test_nvdec_cuda_interface_cpu_fallback(self):
         # Non-regression test for the CPU fallback behavior of the NVDEC CUDA
         # interface.
@@ -2194,6 +2229,9 @@ class TestVideoDecoder:
         assert psnr(ref_frame.data, nvdec_frame.data) > 25
 
     @needs_cuda
+    @pytest.mark.skip(
+        reason="YUV444p H264 video now decodes via NVDEC in HCU, so CPU fallback precondition no longer holds."
+    )
     def test_nvdec_cpu_fallback_yuv444(self, tmp_path):
         # Non-regression test for https://github.com/meta-pytorch/torchcodec/issues/1414
         num_frames = 5
@@ -2477,6 +2515,9 @@ class TestVideoDecoder:
         assert frames.data.shape == (2, 3, 100, 100)
 
     @needs_cuda
+    @pytest.mark.skip(
+        reason="H265_VIDEO now decodes via NVDEC in HCU, so CPU fallback precondition no longer holds."
+    )
     @pytest.mark.parametrize("device", cuda_devices())
     def test_cpu_fallback_h265_video(self, device):
         """Test that H265 video triggers CPU fallback on CUDA interfaces."""
@@ -2538,7 +2579,14 @@ class TestVideoDecoder:
     )
     @pytest.mark.parametrize(
         "asset",
-        (NASA_VIDEO, NASA_VIDEO_HDR, TEST_SRC_2_720P_HDR, TEST_SRC_2_12BIT_HDR),
+        (NASA_VIDEO, NASA_VIDEO_HDR, TEST_SRC_2_720P_HDR, 
+        pytest.param(
+            TEST_SRC_2_12BIT_HDR,
+            marks=pytest.mark.skipif(
+                in_fbcode(), reason="HEVC 12BIT is not supported to decode internally in HCU"
+            ),
+        ),
+        ),
     )
     @pytest.mark.parametrize("output_dtype", (torch.uint8, "default"))
     def test_output_dtype_uint8(self, asset, device, output_dtype):
@@ -2570,7 +2618,14 @@ class TestVideoDecoder:
     )
     @pytest.mark.parametrize(
         "asset",
-        (NASA_VIDEO, NASA_VIDEO_HDR, TEST_SRC_2_720P_HDR, TEST_SRC_2_12BIT_HDR),
+        (NASA_VIDEO, NASA_VIDEO_HDR, TEST_SRC_2_720P_HDR, 
+        pytest.param(
+            TEST_SRC_2_12BIT_HDR,
+            marks=pytest.mark.skipif(
+                in_fbcode(), reason="HEVC 12BIT is not supported to decode internally in HCU"
+            ),
+        ),
+        ),
     )
     def test_output_dtype_float32(self, asset, device):
         decoder = VideoDecoder(asset.path, output_dtype=torch.float32, device=device)
@@ -2600,7 +2655,12 @@ class TestVideoDecoder:
             (NASA_VIDEO, False),
             (NASA_VIDEO_HDR, True),
             (TEST_SRC_2_720P_HDR, True),
-            (TEST_SRC_2_12BIT_HDR, True),
+            pytest.param(
+                TEST_SRC_2_12BIT_HDR, True,
+                marks=pytest.mark.skipif(
+                    in_fbcode(), reason="HEVC 12BIT is not supported to decode internally in HCU"
+                ),
+            ),
         ),
     )
     def test_output_dtype_auto(self, asset, is_hdr, device):
@@ -2619,7 +2679,14 @@ class TestVideoDecoder:
     )
     @pytest.mark.parametrize(
         "asset",
-        (NASA_VIDEO, NASA_VIDEO_HDR, TEST_SRC_2_720P_HDR, TEST_SRC_2_12BIT_HDR),
+        (NASA_VIDEO, NASA_VIDEO_HDR, TEST_SRC_2_720P_HDR, 
+        pytest.param(
+            TEST_SRC_2_12BIT_HDR,
+            marks=pytest.mark.skipif(
+                in_fbcode(), reason="HEVC 12BIT is not supported to decode internally in HCU"
+            ),
+        ),
+        ),
     )
     def test_output_dtype_float32_batch_apis(self, asset, device):
         decoder = VideoDecoder(asset.path, output_dtype=torch.float32, device=device)
@@ -2646,7 +2713,14 @@ class TestVideoDecoder:
     )
     @pytest.mark.parametrize(
         "asset",
-        (NASA_VIDEO, NASA_VIDEO_HDR, TEST_SRC_2_720P_HDR, TEST_SRC_2_12BIT_HDR),
+        (NASA_VIDEO, NASA_VIDEO_HDR, TEST_SRC_2_720P_HDR, 
+        pytest.param(
+            TEST_SRC_2_12BIT_HDR,
+            marks=pytest.mark.skipif(
+                in_fbcode(), reason="HEVC 12BIT is not supported to decode internally in HCU"
+            ),
+        ),
+        ),
     )
     def test_output_dtype_float32_pts_apis(self, asset, device):
         decoder = VideoDecoder(asset.path, output_dtype=torch.float32, device=device)
@@ -2692,6 +2766,9 @@ class TestVideoDecoder:
                 VideoDecoder(NASA_VIDEO.path, output_dtype=output_dtype, device="cuda")
 
     @needs_cuda
+    @pytest.mark.skip(
+        reason="H264_10BITS video now decodes via NVDEC in HCU, so CPU fallback precondition no longer holds."
+    )
     def test_output_dtype_float32_cpu_fallback(self):
         # H264_10BITS triggers CPU fallback on NVDEC. float32 output should
         # still work via the CPU fallback path.

@@ -987,7 +987,10 @@ void MultiStreamEncoder::flush_buffers() {
     }
   }
   for (auto& video_stream : video_streams_) {
-    if (video_stream.av_stream != nullptr) {
+    // Skip draining an encoder that never received a frame. MacCodecSDK NVENC
+    // can fail when avcodec_send_frame(nullptr) is called on an empty stream.
+    if (video_stream.av_stream != nullptr &&
+        video_stream.num_encoded_frames > 0) {
       AutoAVPacket video_av_packet;
       encode_video_frame(video_av_packet, UniqueAVFrame(nullptr), video_stream);
     }

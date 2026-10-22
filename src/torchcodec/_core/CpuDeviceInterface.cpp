@@ -5,6 +5,9 @@
 // LICENSE file in the root directory of this source tree.
 
 #include "CpuDeviceInterface.h"
+extern "C" {
+#include <libavutil/imgutils.h>
+}
 #include <sstream>
 
 namespace facebook::torchcodec {
@@ -518,10 +521,54 @@ UniqueAVFrame CpuDeviceInterface::convert_tensor_to_av_frame_for_encoding(
   av_frame->format = out_pixel_format;
   av_frame->width = out_width;
   av_frame->height = out_height;
-  av_frame->pts = frame_index;
 
   int status = av_frame_get_buffer(av_frame.get(), 0);
   STD_TORCH_CHECK(status >= 0, "Failed to allocate frame buffer");
+
+  // MacCodecSDK's av_frame_get_buffer() can return a successful frame with a
+  // stale, undersized buffer from its process-global pool after a smaller
+  // frame was allocated.  sws_scale() trusts the frame dimensions and would
+  // then write past that buffer.  Fall back to an explicit image allocation
+  // only when the returned buffer cannot hold the requested image.
+  const int required_buffer_size = av_image_get_buffer_size(
+      out_pixel_format, out_width, out_height, /*align=*/32);
+  if (av_frame->buf[0] == nullptr ||
+      av_frame->buf[0]->size < static_cast<size_t>(required_buffer_size)) {
+    av_frame_unref(av_frame.get());
+    uint8_t* image_data[4] = {nullptr, nullptr, nullptr, nullptr};
+    int image_linesize[4] = {0, 0, 0, 0};
+    const int allocated_size = av_image_alloc(
+        image_data,
+        image_linesize,
+        out_width,
+        out_height,
+        out_pixel_format,
+        /*align=*/32);
+    STD_TORCH_CHECK(
+        allocated_size >= required_buffer_size,
+        "Failed to allocate a sufficiently sized image buffer");
+    AVBufferRef* image_buffer = av_buffer_create(
+        image_data[0],
+        static_cast<size_t>(allocated_size),
+        av_buffer_default_free,
+        nullptr,
+        0);
+    if (image_buffer == nullptr) {
+      av_free(image_data[0]);
+    }
+    STD_TORCH_CHECK(image_buffer != nullptr, "Failed to wrap image buffer");
+    for (int i = 0; i < 4; ++i) {
+      av_frame->data[i] = image_data[i];
+      av_frame->linesize[i] = image_linesize[i];
+    }
+    av_frame->buf[0] = image_buffer;
+  }
+
+  // av_frame_unref() in the fallback resets frame properties as well as buffers.
+  av_frame->format = out_pixel_format;
+  av_frame->width = out_width;
+  av_frame->height = out_height;
+  av_frame->pts = frame_index;
 
   // Need to convert/scale the frame
   // Create temporary frame with input format
