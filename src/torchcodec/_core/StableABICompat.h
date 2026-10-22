@@ -52,7 +52,7 @@ namespace facebook::torchcodec {
 using StableDevice = torch::stable::Device;
 using StableDeviceType = torch::headeronly::DeviceType;
 
-// DeviceGuard for CUDA context management
+// DeviceGuard for HIP context management
 using StableDeviceGuard = torch::stable::accelerator::DeviceGuard;
 
 // Device type constants

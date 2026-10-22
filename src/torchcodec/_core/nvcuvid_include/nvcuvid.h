@@ -26,15 +26,15 @@
  */
 
 /********************************************************************************************************************/
-//! \file nvcuvid.h
-//!   NVDECODE API provides video decoding interface to NVIDIA GPU devices.
+//! \file macvid.h
+//!   MACDECODE API provides video decoding interface to MAC HCU devices.
 //! \date 2015-2024
 //!  This file contains the interface constants, structure definitions and
 //!  function prototypes.
 /********************************************************************************************************************/
 
-#if !defined(__NVCUVID_H__)
-#define __NVCUVID_H__
+#if !defined(__MACVID_H__)
+#define __MACVID_H__
 
 #include "cuviddec.h"
 
@@ -50,42 +50,45 @@ extern "C" {
 //!
 /***********************************************/
 
-typedef void* CUvideosource;
-typedef void* CUvideoparser;
-typedef long long CUvideotimestamp;
+typedef void *MACvideosource;
+typedef void *MACvideoparser;
+typedef long long MACvideotimestamp;
+
 
 /************************************************************************/
-//! \enum cudaVideoState
+//! \enum macVideoState
 //! Video source state enums
-//! Used in cuvidSetVideoSourceState and cuvidGetVideoSourceState APIs
+//! Used in macvidSetVideoSourceState and macvidGetVideoSourceState APIs
 /************************************************************************/
 typedef enum {
-  cudaVideoState_Error = -1, /**< Error state (invalid source) */
-  cudaVideoState_Stopped =
+  macVideoState_Error = -1, /**< Error state (invalid source) */
+  macVideoState_Stopped =
       0, /**< Source is stopped (or reached end-of-stream)  */
-  cudaVideoState_Started = 1 /**< Source is running and delivering data */
-} cudaVideoState;
+  macVideoState_Started = 1 /**< Source is running and delivering data */
+} macVideoState;
+
 
 /************************************************************************/
-//! \enum cudaAudioCodec
+//! \enum macAudioCodec
 //! Audio compression enums
-//! Used in CUAUDIOFORMAT structure
+//! Used in MACAUDIOFORMAT structure
 /************************************************************************/
 typedef enum {
-  cudaAudioCodec_MPEG1 = 0, /**< MPEG-1 Audio               */
-  cudaAudioCodec_MPEG2, /**< MPEG-2 Audio               */
-  cudaAudioCodec_MP3, /**< MPEG-1 Layer III Audio     */
-  cudaAudioCodec_AC3, /**< Dolby Digital (AC3) Audio  */
-  cudaAudioCodec_LPCM, /**< PCM Audio                  */
-  cudaAudioCodec_AAC, /**< AAC Audio                  */
-} cudaAudioCodec;
+  macAudioCodec_MPEG1 = 0, /**< MPEG-1 Audio               */
+  macAudioCodec_MPEG2, /**< MPEG-2 Audio               */
+  macAudioCodec_MP3, /**< MPEG-1 Layer III Audio     */
+  macAudioCodec_AC3, /**< Dolby Digital (AC3) Audio  */
+  macAudioCodec_LPCM, /**< PCM Audio                  */
+  macAudioCodec_AAC, /**< AAC Audio                  */
+} macAudioCodec;
 
 /************************************************************************/
 //! \ingroup STRUCTS
-//! \struct TIMECODESET
+//! \struct MACTIMECODESET
 //! Used to store Time code set extracted from H264 and HEVC codecs
 /************************************************************************/
-typedef struct _TIMECODESET {
+typedef struct _MACTIMECODESET
+{
   unsigned int time_offset_value;
   unsigned short n_frames;
   unsigned char clock_timestamp_flag;
@@ -102,86 +105,90 @@ typedef struct _TIMECODESET {
   unsigned char hours_flag;
   unsigned char time_offset_length;
   unsigned char reserved;
-} TIMECODESET;
+} MACTIMECODESET;
 
 /************************************************************************/
 //! \ingroup STRUCTS
-//! \struct TIMECODE
+//! \struct MACTIMECODE
 //! Used to extract Time code in H264 and HEVC codecs
 /************************************************************************/
-typedef struct _TIMECODE {
-  TIMECODESET time_code_set[MAX_CLOCK_TS];
+typedef struct _MACTIMECODE {
+    MACTIMECODESET time_code_set[MAX_CLOCK_TS];
   unsigned char num_clock_ts;
-} TIMECODE;
+} MACTIMECODE;
 
 /**********************************************************************************/
 //! \ingroup STRUCTS
-//! \struct SEIMASTERINGDISPLAYINFO
+//! \struct MACSEIMASTERINGDISPLAYINFO
 //! Used to extract mastering display color volume SEI in H264 and HEVC codecs
 /**********************************************************************************/
-typedef struct _SEIMASTERINGDISPLAYINFO {
+typedef struct _MACSEIMASTERINGDISPLAYINFO
+{
   unsigned short display_primaries_x[3];
   unsigned short display_primaries_y[3];
   unsigned short white_point_x;
   unsigned short white_point_y;
   unsigned int max_display_mastering_luminance;
   unsigned int min_display_mastering_luminance;
-} SEIMASTERINGDISPLAYINFO;
+} MACSEIMASTERINGDISPLAYINFO;
 
 /**********************************************************************************/
 //! \ingroup STRUCTS
-//! \struct SEICONTENTLIGHTLEVELINFO
+//! \struct MACSEICONTENTLIGHTLEVELINFO
 //! Used to extract content light level info SEI in H264 and HEVC codecs
 /**********************************************************************************/
-typedef struct _SEICONTENTLIGHTLEVELINFO {
+typedef struct _MACSEICONTENTLIGHTLEVELINFO
+{
   unsigned short max_content_light_level;
   unsigned short max_pic_average_light_level;
   unsigned int reserved;
-} SEICONTENTLIGHTLEVELINFO;
+} MACSEICONTENTLIGHTLEVELINFO;
 
 /**********************************************************************************/
 //! \ingroup STRUCTS
-//! \struct TIMECODEMPEG2
+//! \struct MACTIMECODEMPEG2
 //! Used to extract Time code in MPEG2 codec
 /**********************************************************************************/
-typedef struct _TIMECODEMPEG2 {
+typedef struct _MACTIMECODEMPEG2
+{
   unsigned char drop_frame_flag;
   unsigned char time_code_hours;
   unsigned char time_code_minutes;
   unsigned char marker_bit;
   unsigned char time_code_seconds;
   unsigned char time_code_pictures;
-} TIMECODEMPEG2;
+} MACTIMECODEMPEG2;
 
 /**********************************************************************************/
 //! \ingroup STRUCTS
-//! \struct SEIALTERNATIVETRANSFERCHARACTERISTICS
+//! \struct MACSEIALTERNATIVETRANSFERCHARACTERISTICS
 //! Used to extract alternative transfer characteristics SEI in H264 and HEVC
 //! codecs
 /**********************************************************************************/
-typedef struct _SEIALTERNATIVETRANSFERCHARACTERISTICS {
+typedef struct _MACSEIALTERNATIVETRANSFERCHARACTERISTICS {
   unsigned char preferred_transfer_characteristics;
-} SEIALTERNATIVETRANSFERCHARACTERISTICS;
+} MACSEIALTERNATIVETRANSFERCHARACTERISTICS;
 
 /**********************************************************************************/
 //! \ingroup STRUCTS
-//! \struct CUSEIMESSAGE;
-//! Used in CUVIDSEIMESSAGEINFO structure
+//! \struct MACSEIMESSAGE;
+//! Used in MACVIDSEIMESSAGEINFO structure
 /**********************************************************************************/
-typedef struct _CUSEIMESSAGE {
+typedef struct _MACSEIMESSAGE
+{
   unsigned char sei_message_type; /**< OUT: SEI Message Type      */
   unsigned char reserved[3];
-  unsigned int sei_message_size; /**< OUT: SEI Message Size      */
-} CUSEIMESSAGE;
+  unsigned int sei_message_size;  /**< OUT: SEI Message Size      */
+} MACSEIMESSAGE;
 
 /************************************************************************************************/
 //! \ingroup STRUCTS
-//! \struct CUVIDEOFORMAT
+//! \struct MACVIDEOFORMAT
 //! Video format
-//! Used in cuvidGetSourceVideoFormat API
+//! Used in macvidGetSourceVideoFormat API
 /************************************************************************************************/
 typedef struct {
-  cudaVideoCodec codec; /**< OUT: Compression format          */
+  macVideoCodec codec; /**< OUT: Compression format          */
 
   /**
    * OUT: frame rate = numerator / denominator (for example: 30000/1001)
@@ -203,7 +210,7 @@ typedef struct {
       min_num_decode_surfaces; /**< OUT: Minimum number of decode surfaces to be
                                   allocated for correct decoding. The client can
                                   send this value in ulNumDecodeSurfaces (in
-                                  CUVIDDECODECREATEINFO structure). This
+                                  MACVIDDECODECREATEINFO structure). This
                                   guarantees correct functionality and optimal
                                   video memory usage but not necessarily the
                                   best performance, which depends on the design
@@ -232,7 +239,7 @@ typedef struct {
     int bottom; /**< OUT: bottom position of display rect  */
   } display_area;
 
-  cudaVideoChromaFormat chroma_format; /**< OUT:  Chroma format */
+  macVideoChromaFormat chroma_format; /**< OUT:  Chroma format */
   unsigned int bitrate; /**< OUT: video bitrate (bps, 0=unknown)   */
 
   /**
@@ -263,16 +270,16 @@ typedef struct {
   } video_signal_description;
 
   unsigned int seqhdr_data_length; /**< OUT: Additional bytes following
-                                      (CUVIDEOFORMATEX)                  */
-} CUVIDEOFORMAT;
+                                      (MACVIDEOFORMATEX)                  */
+} MACVIDEOFORMAT;
 
 /****************************************************************/
 //! \ingroup STRUCTS
-//! \struct CUVIDOPERATINGPOINTINFO
+//! \struct MACVIDOPERATINGPOINTINFO
 //! Operating point information of scalable bitstream
 /****************************************************************/
 typedef struct {
-  cudaVideoCodec codec;
+  macVideoCodec codec;
 
   union {
     struct {
@@ -283,262 +290,262 @@ typedef struct {
 
     unsigned char CodecReserved[1024];
   };
-} CUVIDOPERATINGPOINTINFO;
+} MACVIDOPERATINGPOINTINFO;
 
 /**********************************************************************************/
 //! \ingroup STRUCTS
-//! \struct CUVIDSEIMESSAGEINFO
-//! Used in cuvidParseVideoData API with PFNVIDSEIMSGCALLBACK pfnGetSEIMsg
+//! \struct MACVIDSEIMESSAGEINFO
+//! Used in macvidParseVideoData API with MACPFNVIDSEIMSGCALLBACK pfnGetSEIMsg
 /**********************************************************************************/
-typedef struct _CUVIDSEIMESSAGEINFO {
+typedef struct _MACVIDSEIMESSAGEINFO {
   void* pSEIData; /**< OUT: SEI Message Data      */
-  CUSEIMESSAGE* pSEIMessage; /**< OUT: SEI Message Info      */
+  MACSEIMESSAGE* pSEIMessage; /**< OUT: SEI Message Info      */
   unsigned int sei_message_count; /**< OUT: SEI Message Count     */
   unsigned int picIdx; /**< OUT: SEI Message Pic Index */
-} CUVIDSEIMESSAGEINFO;
+} MACVIDSEIMESSAGEINFO;
 
 /****************************************************************/
 //! \ingroup STRUCTS
-//! \struct CUVIDAV1SEQHDR
+//! \struct MACVIDAV1SEQHDR
 //! AV1 specific sequence header information
 /****************************************************************/
 typedef struct {
   unsigned int max_width;
   unsigned int max_height;
   unsigned char reserved[1016];
-} CUVIDAV1SEQHDR;
+} MACVIDAV1SEQHDR;
 
 /****************************************************************/
 //! \ingroup STRUCTS
-//! \struct CUVIDEOFORMATEX
+//! \struct MACVIDEOFORMATEX
 //! Video format including raw sequence header information
-//! Used in cuvidGetSourceVideoFormat API
+//! Used in macvidGetSourceVideoFormat API
 /****************************************************************/
 typedef struct {
-  CUVIDEOFORMAT format; /**< OUT: CUVIDEOFORMAT structure */
+  MACVIDEOFORMAT format; /**< OUT: MACVIDEOFORMAT structure */
 
   union {
-    CUVIDAV1SEQHDR av1;
+    MACVIDAV1SEQHDR av1;
     unsigned char raw_seqhdr_data[1024]; /**< OUT: Sequence header data    */
   };
-} CUVIDEOFORMATEX;
+} MACVIDEOFORMATEX;
 
 /****************************************************************/
 //! \ingroup STRUCTS
-//! \struct CUAUDIOFORMAT
+//! \struct MACAUDIOFORMAT
 //! Audio formats
-//! Used in cuvidGetSourceAudioFormat API
+//! Used in macvidGetSourceAudioFormat API
 /****************************************************************/
 typedef struct {
-  cudaAudioCodec codec; /**< OUT: Compression format */
+  macAudioCodec codec; /**< OUT: Compression format */
   unsigned int channels; /**< OUT: number of audio channels */
   unsigned int samplespersec; /**< OUT: sampling frequency */
   unsigned int bitrate; /**< OUT: For uncompressed, can also be used to
                            determine bits per sample */
   unsigned int reserved1; /**< Reserved for future use */
   unsigned int reserved2; /**< Reserved for future use */
-} CUAUDIOFORMAT;
+} MACAUDIOFORMAT;
 
 /***************************************************************/
-//! \enum CUvideopacketflags
+//! \enum MACvideopacketflags
 //! Data packet flags
-//! Used in CUVIDSOURCEDATAPACKET structure
+//! Used in MACVIDSOURCEDATAPACKET structure
 /***************************************************************/
 typedef enum {
-  CUVID_PKT_ENDOFSTREAM =
+  MACVID_PKT_ENDOFSTREAM =
       0x01, /**< Set when this is the last packet for this stream */
-  CUVID_PKT_TIMESTAMP = 0x02, /**< Timestamp is valid */
-  CUVID_PKT_DISCONTINUITY =
+  MACVID_PKT_TIMESTAMP = 0x02, /**< Timestamp is valid */
+  MACVID_PKT_DISCONTINUITY =
       0x04, /**< Set when a discontinuity has to be signalled */
-  CUVID_PKT_ENDOFPICTURE =
+  MACVID_PKT_ENDOFPICTURE =
       0x08, /**< Set when the packet contains exactly one frame or one field */
-  CUVID_PKT_NOTIFY_EOS =
-      0x10, /**< If this flag is set along with CUVID_PKT_ENDOFSTREAM, an
+  MACVID_PKT_NOTIFY_EOS =
+      0x10, /**< If this flag is set along with MACVID_PKT_ENDOFSTREAM, an
                additional (dummy) display callback will be invoked with null
-               value of CUVIDPARSERDISPINFO which should be interpreted as end
+               value of MACVIDPARSERDISPINFO which should be interpreted as end
                of the stream.                                   */
-} CUvideopacketflags;
+} MACvideopacketflags;
 
 /*****************************************************************************/
 //! \ingroup STRUCTS
-//! \struct CUVIDSOURCEDATAPACKET
+//! \struct MACVIDSOURCEDATAPACKET
 //! Data Packet
-//! Used in cuvidParseVideoData API
-//! IN for cuvidParseVideoData
+//! Used in macvidParseVideoData API
+//! IN for macvidParseVideoData
 /*****************************************************************************/
-typedef struct _CUVIDSOURCEDATAPACKET {
+typedef struct _MACVIDSOURCEDATAPACKET {
   unsigned long flags; /**< IN: Combination of CUVID_PKT_XXX flags */
   unsigned long payload_size; /**< IN: number of bytes in the payload (may be
                                  zero if EOS flag is set) */
   const unsigned char* payload; /**< IN: Pointer to packet payload data (may be
                                    NULL if EOS flag is set) */
-  CUvideotimestamp
+  MACvideotimestamp
       timestamp; /**< IN: Presentation time stamp (10MHz clock), only valid if
-                          CUVID_PKT_TIMESTAMP flag is set */
-} CUVIDSOURCEDATAPACKET;
+                          MACVID_PKT_TIMESTAMP flag is set */
+} MACVIDSOURCEDATAPACKET;
 
 // Callback for packet delivery
-typedef int(CUDAAPI* PFNVIDSOURCECALLBACK)(void*, CUVIDSOURCEDATAPACKET*);
+typedef int (MACAPI *MACPFNVIDSOURCECALLBACK)(void*, MACVIDSOURCEDATAPACKET*);
 
 /**************************************************************************************************************************/
 //! \ingroup STRUCTS
-//! \struct CUVIDSOURCEPARAMS
-//! Describes parameters needed in cuvidCreateVideoSource API
-//! NVDECODE API is intended for HW accelerated video decoding so CUvideosource
+//! \struct MACVIDSOURCEPARAMS
+//! Describes parameters needed in macvidCreateVideoSource API
+//! NVDECODE API is intended for HW accelerated video decoding so MACvideosource
 //! doesn't have audio demuxer for all supported containers. It's recommended to
 //! clients to use their own or third party demuxer if audio support is needed.
 /**************************************************************************************************************************/
-typedef struct _CUVIDSOURCEPARAMS {
+typedef struct _MACVIDSOURCEPARAMS {
   unsigned int
       ulClockRate; /**< IN: Time stamp units in Hz (0=default=10000000Hz) */
   unsigned int bAnnexb : 1; /**< IN: AV1 annexB stream */
   unsigned int uReserved : 31; /**< Reserved for future use - set to zero */
   unsigned int uReserved1[6]; /**< Reserved for future use - set to zero */
   void* pUserData; /**< IN: User private data passed in to the data handlers */
-  PFNVIDSOURCECALLBACK
+  MACPFNVIDSOURCECALLBACK
   pfnVideoDataHandler; /**< IN: Called to deliver video packets */
-  PFNVIDSOURCECALLBACK
+  MACPFNVIDSOURCECALLBACK
   pfnAudioDataHandler; /**< IN: Called to deliver audio packets. */
   void* pvReserved2[8]; /**< Reserved for future use - set to NULL */
-} CUVIDSOURCEPARAMS;
+} MACVIDSOURCEPARAMS;
 
 /**********************************************/
 //! \ingroup ENUMS
-//! \enum CUvideosourceformat_flags
-//! CUvideosourceformat_flags
-//! Used in cuvidGetSourceVideoFormat API
+//! \enum MACvideosourceformat_flags
+//! MACvideosourceformat_flags
+//! Used in macvidGetSourceVideoFormat API
 /**********************************************/
 typedef enum {
-  CUVID_FMT_EXTFORMATINFO =
-      0x100 /**< Return extended format structure (CUVIDEOFORMATEX) */
-} CUvideosourceformat_flags;
+  MACVID_FMT_EXTFORMATINFO =
+      0x100 /**< Return extended format structure (MACVIDEOFORMATEX) */
+} MACvideosourceformat_flags;
 
 #if !defined(__APPLE__)
 /***************************************************************************************************************************/
 //! \ingroup FUNCTS
-//! \fn CUresult CUDAAPI cuvidCreateVideoSource(CUvideosource *pObj, const char
-//! *pszFileName, CUVIDSOURCEPARAMS *pParams) Create CUvideosource object.
-//! CUvideosource spawns demultiplexer thread that provides two callbacks:
+//! \fn hipError_t MACAPI macvidCreateVideoSource(MACvideosource *pObj, const char
+//! *pszFileName, MACVIDSOURCEPARAMS *pParams) Create MACvideosource object.
+//! MACvideosource spawns demultiplexer thread that provides two callbacks:
 //! pfnVideoDataHandler() and pfnAudioDataHandler()
-//! NVDECODE API is intended for HW accelerated video decoding so CUvideosource
+//! NVDECODE API is intended for HW accelerated video decoding so MACvideosource
 //! doesn't have audio demuxer for all supported containers. It's recommended to
 //! clients to use their own or third party demuxer if audio support is needed.
 /***************************************************************************************************************************/
-CUresult CUDAAPI cuvidCreateVideoSource(
-    CUvideosource* pObj,
+hipError_t MACAPI macvidCreateVideoSource(
+    MACvideosource* pObj,
     const char* pszFileName,
-    CUVIDSOURCEPARAMS* pParams);
+    MACVIDSOURCEPARAMS* pParams);
 
 /***************************************************************************************************************************/
 //! \ingroup FUNCTS
-//! \fn CUresult CUDAAPI cuvidCreateVideoSourceW(CUvideosource *pObj, const
-//! wchar_t *pwszFileName, CUVIDSOURCEPARAMS *pParams) Create video source
+//! \fn hipError_t MACAPI macvidCreateVideoSourceW(MACvideosource *pObj, const wchar_t *pwszFileName, MACVIDSOURCEPARAMS *pParams)
+//! Create video source
 /***************************************************************************************************************************/
-CUresult CUDAAPI cuvidCreateVideoSourceW(
-    CUvideosource* pObj,
+hipError_t MACAPI macvidCreateVideoSourceW(
+    MACvideosource* pObj,
     const wchar_t* pwszFileName,
-    CUVIDSOURCEPARAMS* pParams);
+    MACVIDSOURCEPARAMS* pParams);
 
 /********************************************************************/
 //! \ingroup FUNCTS
-//! \fn CUresult CUDAAPI cuvidDestroyVideoSource(CUvideosource obj)
+//! \fn hipError_t MACAPI macvidDestroyVideoSource(MACvideosource obj)
 //! Destroy video source
 /********************************************************************/
-CUresult CUDAAPI cuvidDestroyVideoSource(CUvideosource obj);
+hipError_t MACAPI macvidDestroyVideoSource(MACvideosource obj);
 
 /******************************************************************************************/
 //! \ingroup FUNCTS
-//! \fn CUresult CUDAAPI cuvidSetVideoSourceState(CUvideosource obj,
-//! cudaVideoState state) Set video source state to: cudaVideoState_Started - to
-//! signal the source to run and deliver data cudaVideoState_Stopped - to stop
-//! the source from delivering the data cudaVideoState_Error   - invalid source
+//! \fn hipError_t MACAPI macvidSetVideoSourceState(MACvideosource obj,
+//! macVideoState state) Set video source state to: macVideoState_Started - to
+//! signal the source to run and deliver data macVideoState_Stopped - to stop
+//! the source from delivering the data macVideoState_Error   - invalid source
 /******************************************************************************************/
-CUresult CUDAAPI
-cuvidSetVideoSourceState(CUvideosource obj, cudaVideoState state);
+hipError_t MACAPI
+macvidSetVideoSourceState(MACvideosource obj, macVideoState state);
 
 /******************************************************************************************/
 //! \ingroup FUNCTS
-//! \fn cudaVideoState CUDAAPI cuvidGetVideoSourceState(CUvideosource obj)
+//! \fn macVideoState MACAPI macvidGetVideoSourceState(MACvideosource obj)
 //! Get video source state
 //! Returns:
-//! cudaVideoState_Started - if Source is running and delivering data
-//! cudaVideoState_Stopped - if Source is stopped or reached end-of-stream
-//! cudaVideoState_Error   - if Source is in error state
+//! macVideoState_Started - if Source is running and delivering data
+//! macVideoState_Stopped - if Source is stopped or reached end-of-stream
+//! macVideoState_Error   - if Source is in error state
 /******************************************************************************************/
-cudaVideoState CUDAAPI cuvidGetVideoSourceState(CUvideosource obj);
+macVideoState MACAPI macvidGetVideoSourceState(MACvideosource obj);
 
 /******************************************************************************************************************/
 //! \ingroup FUNCTS
-//! \fn CUresult CUDAAPI cuvidGetSourceVideoFormat(CUvideosource obj,
-//! CUVIDEOFORMAT *pvidfmt, unsigned int flags) Gets video source format in
-//! pvidfmt, flags is set to combination of CUvideosourceformat_flags as per
+//! \fn hipError_t MACAPI macvidGetSourceVideoFormat(MACvideosource obj,
+//! MACVIDEOFORMAT *pvidfmt, unsigned int flags) Gets video source format in
+//! pvidfmt, flags is set to combination of MACvideosourceformat_flags as per
 //! requirement
 /******************************************************************************************************************/
-CUresult CUDAAPI cuvidGetSourceVideoFormat(
-    CUvideosource obj,
-    CUVIDEOFORMAT* pvidfmt,
+hipError_t MACAPI macvidGetSourceVideoFormat(
+    MACvideosource obj,
+    MACVIDEOFORMAT* pvidfmt,
     unsigned int flags);
 
 /**************************************************************************************************************************/
 //! \ingroup FUNCTS
-//! \fn CUresult CUDAAPI cuvidGetSourceAudioFormat(CUvideosource obj,
-//! CUAUDIOFORMAT *paudfmt, unsigned int flags) Get audio source format NVDECODE
-//! API is intended for HW accelerated video decoding so CUvideosource doesn't
+//! \fn hipError_t MACAPI macvidGetSourceAudioFormat(MACvideosource obj,
+//! MACAUDIOFORMAT *paudfmt, unsigned int flags) Get audio source format NVDECODE
+//! API is intended for HW accelerated video decoding so MACvideosource doesn't
 //! have audio demuxer for all supported containers. It's recommended to clients
 //! to use their own or third party demuxer if audio support is needed.
 /**************************************************************************************************************************/
-CUresult CUDAAPI cuvidGetSourceAudioFormat(
-    CUvideosource obj,
-    CUAUDIOFORMAT* paudfmt,
+hipError_t MACAPI macvidGetSourceAudioFormat(
+    MACvideosource obj,
+    MACAUDIOFORMAT* paudfmt,
     unsigned int flags);
 
 #endif
 /**********************************************************************************/
 //! \ingroup STRUCTS
-//! \struct CUVIDPARSERDISPINFO
-//! Used in cuvidParseVideoData API with PFNVIDDISPLAYCALLBACK pfnDisplayPicture
+//! \struct MACVIDPARSERDISPINFO
+//! Used in macvidParseVideoData API with MACPFNVIDDISPLAYCALLBACK pfnDisplayPicture
 /**********************************************************************************/
-typedef struct _CUVIDPARSERDISPINFO {
+typedef struct _MACVIDPARSERDISPINFO {
   int picture_index; /**< OUT: Index of the current picture */
   int progressive_frame; /**< OUT: 1 if progressive frame; 0 otherwise */
   int top_field_first; /**< OUT: 1 if top field is displayed first; 0 otherwise
                         */
   int repeat_first_field; /**< OUT: Number of additional fields (1=ivtc, 2=frame
                              doubling, 4=frame tripling, -1=unpaired field) */
-  CUvideotimestamp timestamp; /**< OUT: Presentation time stamp */
-} CUVIDPARSERDISPINFO;
+  MACvideotimestamp timestamp; /**< OUT: Presentation time stamp */
+} MACVIDPARSERDISPINFO;
 
 /***********************************************************************************************************************/
 //! Parser callbacks
-//! The parser will call these synchronously from within cuvidParseVideoData(),
+//! The parser will call these synchronously from within macvidParseVideoData(),
 //! whenever there is sequence change or a picture is ready to be decoded and/or
 //! displayed. First argument in functions is "void *pUserData" member of
-//! structure CUVIDSOURCEPARAMS Return values from these callbacks are
+//! structure MACVIDSOURCEPARAMS Return values from these callbacks are
 //! interpreted as below. If the callbacks return failure, it will be propagated
-//! by cuvidParseVideoData() to the application. Parser picks default operating
-//! point as 0 and outputAllLayers flag as 0 if PFNVIDOPPOINTCALLBACK is not set
-//! or return value is -1 or invalid operating point. PFNVIDSEQUENCECALLBACK :
+//! by macvidParseVideoData() to the application. Parser picks default operating
+//! point as 0 and outputAllLayers flag as 0 if MACPFNVIDOPPOINTCALLBACK is not set
+//! or return value is -1 or invalid operating point. MACPFNVIDSEQUENCECALLBACK :
 //! 0: fail, 1: succeeded, > 1: override dpb size of parser (set by
-//! CUVIDPARSERPARAMS::ulMaxNumDecodeSurfaces while creating parser)
-//! PFNVIDDECODECALLBACK   : 0: fail, >=1: succeeded
-//! PFNVIDDISPLAYCALLBACK  : 0: fail, >=1: succeeded
-//! PFNVIDOPPOINTCALLBACK  : <0: fail, >=0: succeeded (bit 0-9: OperatingPoint,
-//! bit 10-10: outputAllLayers, bit 11-30: reserved) PFNVIDSEIMSGCALLBACK   : 0:
+//! MACVIDPARSERPARAMS::ulMaxNumDecodeSurfaces while creating parser)
+//! MACPFNVIDDECODECALLBACK   : 0: fail, >=1: succeeded
+//! MACPFNVIDDISPLAYCALLBACK  : 0: fail, >=1: succeeded
+//! MACPFNVIDOPPOINTCALLBACK  : <0: fail, >=0: succeeded (bit 0-9: OperatingPoint,
+//! bit 10-10: outputAllLayers, bit 11-30: reserved) MACPFNVIDSEIMSGCALLBACK   : 0:
 //! fail, >=1: succeeded
 /***********************************************************************************************************************/
-typedef int(CUDAAPI* PFNVIDSEQUENCECALLBACK)(void*, CUVIDEOFORMAT*);
-typedef int(CUDAAPI* PFNVIDDECODECALLBACK)(void*, CUVIDPICPARAMS*);
-typedef int(CUDAAPI* PFNVIDDISPLAYCALLBACK)(void*, CUVIDPARSERDISPINFO*);
-typedef int(CUDAAPI* PFNVIDOPPOINTCALLBACK)(void*, CUVIDOPERATINGPOINTINFO*);
-typedef int(CUDAAPI* PFNVIDSEIMSGCALLBACK)(void*, CUVIDSEIMESSAGEINFO*);
+typedef int(MACAPI* MACPFNVIDSEQUENCECALLBACK)(void *, MACVIDEOFORMAT *);
+typedef int(MACAPI* MACPFNVIDDECODECALLBACK)(void *, MACVIDPICPARAMS *);
+typedef int(MACAPI* MACPFNVIDDISPLAYCALLBACK)(void *, MACVIDPARSERDISPINFO *);
+typedef int(MACAPI* MACPFNVIDOPPOINTCALLBACK)(void *, MACVIDOPERATINGPOINTINFO*);
+typedef int(MACAPI* MACPFNVIDSEIMSGCALLBACK) (void *, MACVIDSEIMESSAGEINFO *);
 
 /**************************************/
 //! \ingroup STRUCTS
-//! \struct CUVIDPARSERPARAMS
-//! Used in cuvidCreateVideoParser API
+//! \struct MACVIDPARSERPARAMS
+//! Used in macvidCreateVideoParser API
 /**************************************/
-typedef struct _CUVIDPARSERPARAMS {
-  cudaVideoCodec CodecType; /**< IN: cudaVideoCodec_XXX */
+typedef struct _MACVIDPARSERPARAMS {
+  macVideoCodec CodecType; /**< IN: cudaVideoCodec_XXX */
   unsigned int ulMaxNumDecodeSurfaces; /**< IN: Max # of decode surfaces (parser
                                           will cycle through these)          */
   unsigned int
@@ -554,52 +561,52 @@ typedef struct _CUVIDPARSERPARAMS {
   unsigned int uReserved : 31; /**< Reserved for future use - set to zero */
   unsigned int uReserved1[4]; /**< IN: Reserved for future use - set to 0 */
   void* pUserData; /**< IN: User data for callbacks */
-  PFNVIDSEQUENCECALLBACK
+  MACPFNVIDSEQUENCECALLBACK
   pfnSequenceCallback; /**< IN: Called before decoding frames and/or
                           whenever there is a fmt change */
-  PFNVIDDECODECALLBACK pfnDecodePicture; /**< IN: Called when a picture is ready
+  MACPFNVIDDECODECALLBACK pfnDecodePicture; /**< IN: Called when a picture is ready
                                             to be decoded (decode order) */
-  PFNVIDDISPLAYCALLBACK
+  MACPFNVIDDISPLAYCALLBACK
   pfnDisplayPicture; /**< IN: Called whenever a picture is ready to be
                         displayed (display order)  */
-  PFNVIDOPPOINTCALLBACK
+  MACPFNVIDOPPOINTCALLBACK
   pfnGetOperatingPoint; /**< IN: Called from AV1 sequence header to get
                            operating point of a AV1 scalable bitstream */
-  PFNVIDSEIMSGCALLBACK pfnGetSEIMsg; /**< IN: Called when all SEI messages are
+  MACPFNVIDSEIMSGCALLBACK pfnGetSEIMsg; /**< IN: Called when all SEI messages are
                                         parsed for particular frame        */
   void* pvReserved2[5]; /**< Reserved for future use - set to NULL */
-  CUVIDEOFORMATEX* pExtVideoInfo; /**< IN: [Optional] sequence header data from
+  MACVIDEOFORMATEX* pExtVideoInfo; /**< IN: [Optional] sequence header data from
                                      system layer                   */
-} CUVIDPARSERPARAMS;
+} MACVIDPARSERPARAMS;
 
 /************************************************************************************************/
 //! \ingroup FUNCTS
-//! \fn CUresult CUDAAPI cuvidCreateVideoParser(CUvideoparser *pObj,
-//! CUVIDPARSERPARAMS *pParams) Create video parser object and initialize
+//! \fn hipError_t MACAPI macvidCreateVideoParser(MACvideoparser *pObj,
+//! MACVIDPARSERPARAMS *pParams) Create video parser object and initialize
 /************************************************************************************************/
-CUresult CUDAAPI
-cuvidCreateVideoParser(CUvideoparser* pObj, CUVIDPARSERPARAMS* pParams);
+hipError_t MACAPI
+macvidCreateVideoParser(MACvideoparser* pObj, MACVIDPARSERPARAMS* pParams);
 
 /************************************************************************************************/
 //! \ingroup FUNCTS
-//! \fn CUresult CUDAAPI cuvidParseVideoData(CUvideoparser obj,
-//! CUVIDSOURCEDATAPACKET *pPacket) Parse the video data from source data packet
+//! \fn hipError_t MACAPI macvidParseVideoData(MACvideoparser obj,
+//! MACVIDSOURCEDATAPACKET *pPacket) Parse the video data from source data packet
 //! in pPacket Extracts parameter sets like SPS, PPS, bitstream etc. from
-//! pPacket and calls back pfnDecodePicture with CUVIDPICPARAMS data for kicking
-//! of HW decoding calls back pfnSequenceCallback with CUVIDEOFORMAT data for
+//! pPacket and calls back pfnDecodePicture with MACVIDPICPARAMS data for kicking
+//! of HW decoding calls back pfnSequenceCallback with MACVIDEOFORMAT data for
 //! initial sequence header or when the decoder encounters a video format change
-//! calls back pfnDisplayPicture with CUVIDPARSERDISPINFO data to display a
+//! calls back pfnDisplayPicture with MACVIDPARSERDISPINFO data to display a
 //! video frame
 /************************************************************************************************/
-CUresult CUDAAPI
-cuvidParseVideoData(CUvideoparser obj, CUVIDSOURCEDATAPACKET* pPacket);
+hipError_t MACAPI
+macvidParseVideoData(MACvideoparser obj, MACVIDSOURCEDATAPACKET* pPacket);
 
 /************************************************************************************************/
 //! \ingroup FUNCTS
-//! \fn CUresult CUDAAPI cuvidDestroyVideoParser(CUvideoparser obj)
+//! \fn hipError_t MACAPI macvidDestroyVideoParser(MACvideoparser obj)
 //! Destroy the video parser
 /************************************************************************************************/
-CUresult CUDAAPI cuvidDestroyVideoParser(CUvideoparser obj);
+hipError_t MACAPI macvidDestroyVideoParser(MACvideoparser obj);
 
 /**********************************************************************************************/
 
@@ -607,4 +614,4 @@ CUresult CUDAAPI cuvidDestroyVideoParser(CUvideoparser obj);
 }
 #endif /* __cplusplus */
 
-#endif // __NVCUVID_H__
+#endif // __MACVID_H__

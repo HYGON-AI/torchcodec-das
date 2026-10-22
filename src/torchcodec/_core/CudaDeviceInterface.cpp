@@ -1,4 +1,4 @@
-#include <cuda_runtime.h>
+#include <hip/hip_runtime.h>
 #include <mutex>
 
 #include "Cache.h"
@@ -61,7 +61,33 @@ UniqueAVBufferRef get_hardware_device_context(const StableDevice& device) {
   // We set the device because we may be called from a different thread than
   // the one that initialized the cuda context.
   STD_TORCH_CHECK(
-      cudaSetDevice(device_index) == cudaSuccess, "Failed to set CUDA device");
+      hipSetDevice(device_index) == hipSuccess, "Failed to set HIP device");
+
+  hipCtx_t currentCtx = nullptr;
+  hipError_t currentCtxStatus = hipCtxGetCurrent(&currentCtx);
+
+  if (currentCtxStatus == hipSuccess && currentCtx == nullptr) {
+    hipCtx_t primaryCtx = nullptr;
+    hipError_t retainStatus = hipDevicePrimaryCtxRetain(&primaryCtx, device_index);
+    STD_TORCH_CHECK(
+        retainStatus == hipSuccess,
+        "Failed to retain CUDA primary context: ",
+        hipGetErrorString(retainStatus));
+
+    hipError_t setStatus = hipCtxSetCurrent(primaryCtx);
+    STD_TORCH_CHECK(
+        setStatus == hipSuccess,
+        "Failed to set CUDA primary context current: ",
+        hipGetErrorString(setStatus));
+
+    currentCtx = nullptr;
+    currentCtxStatus = hipCtxGetCurrent(&currentCtx);
+    STD_TORCH_CHECK(
+        currentCtxStatus == hipSuccess,
+        "Failed to get context current: ",
+        hipGetErrorString(setStatus));
+  }
+
   AVBufferRef* hardware_device_ctx_raw = nullptr;
   std::string device_ordinal = std::to_string(device_index);
 
@@ -77,7 +103,7 @@ UniqueAVBufferRef get_hardware_device_context(const StableDevice& device) {
     STD_TORCH_CHECK(
         false,
         "Failed to create specified HW device. This typically happens when ",
-        "your installed FFmpeg doesn't support CUDA (see ",
+        "your installed FFmpeg doesn't support HIP (see ",
         "https://github.com/pytorch/torchcodec#installing-cuda-enabled-torchcodec",
         "). FFmpeg error: ", get_ffmpeg_error_string_from_error_code(err));
     /* clang-format on */
@@ -92,9 +118,9 @@ CudaDeviceInterface::CudaDeviceInterface(const StableDevice& device)
     : DeviceInterface(device) {
   STD_TORCH_CHECK(g_cuda, "CudaDeviceInterface was not registered!");
   STD_TORCH_CHECK(
-      device_.type() == kStableCUDA, "Unsupported device: must be CUDA");
+      device_.type() == kStableCUDA, "Unsupported device: must be CUDA/HIP");
 
-  // Resolve unspecified device index (-1) to the actual current CUDA device.
+  // Resolve unspecified device index (-1) to the actual current HIP device.
   device_.set_index(get_device_index(device_));
 
   initialize_cuda_context_with_pytorch(device_);
@@ -148,7 +174,7 @@ void CudaDeviceInterface::register_hardware_device_with_codec(
 UniqueAVFrame CudaDeviceInterface::maybe_convert_av_frame_to_nv12_or_rgb24(
     UniqueAVFrame& av_frame) {
   // We need FFmpeg filters to handle those conversion cases which are not
-  // directly implemented in CUDA or CPU device interface (in case of a
+  // directly implemented in HIP or CPU device interface (in case of a
   // fallback).
 
   // Input frame is on CPU, we will just pass it to CPU device interface, so
@@ -246,7 +272,7 @@ void CudaDeviceInterface::convert_av_frame_to_frame_output(
 
   has_decoded_frame_ = true;
 
-  // All of our CUDA decoding assumes NV12 format. We handle non-NV12 formats by
+  // All of our HIP decoding assumes NV12 format. We handle non-NV12 formats by
   // converting them to NV12.
   av_frame = maybe_convert_av_frame_to_nv12_or_rgb24(av_frame);
 
@@ -263,7 +289,7 @@ void CudaDeviceInterface::convert_av_frame_to_frame_output(
     //      supported by NVDEC.
     //
     // In both cases, we have a frame on the CPU. We send the frame back to the
-    // CUDA device when we're done.
+    // HIP device when we're done.
 
     enum AVPixelFormat frame_format =
         static_cast<enum AVPixelFormat>(av_frame->format);
@@ -330,7 +356,7 @@ void CudaDeviceInterface::convert_av_frame_to_frame_output(
       static_cast<AVCUDADeviceContext*>(hw_frames_ctx->device_ctx->hwctx);
   STD_TORCH_CHECK(cuda_device_ctx != nullptr, "The hardware context is null");
 
-  cudaStream_t nvdec_stream = // That's always the default stream. Sad.
+  hipStream_t nvdec_stream = // That's always the default stream. Sad.
       cuda_device_ctx->stream;
 
   frame_output.data = convert_yuv_frame_to_rgb(
@@ -346,7 +372,7 @@ void CudaDeviceInterface::convert_av_frame_to_frame_output(
 
 // inspired by https://github.com/FFmpeg/FFmpeg/commit/ad67ea9
 // we have to do this because of an FFmpeg bug where hardware decoding is not
-// appropriately set, so we just go off and find the matching codec for the CUDA
+// appropriately set, so we just go off and find the matching codec for the HIP
 // device
 std::optional<const AVCodec*> CudaDeviceInterface::find_codec(
     const AVCodecID& codec_id,
@@ -385,9 +411,9 @@ std::string CudaDeviceInterface::get_details() {
   // so we can't know earlier.
   if (!has_decoded_frame_) {
     return std::string(
-        "FFmpeg CUDA Device Interface. Fallback status unknown (no frames decoded).");
+        "FFmpeg HIP Device Interface. Fallback status unknown (no frames decoded).");
   }
-  return std::string("FFmpeg CUDA Device Interface. Using ") +
+  return std::string("FFmpeg HIP Device Interface. Using ") +
       (using_cpu_fallback_ ? "CPU fallback." : "NVDEC.");
 }
 
@@ -416,7 +442,7 @@ UniqueAVFrame CudaDeviceInterface::convert_tensor_to_av_frame_for_encoding(
       "D tensor");
   STD_TORCH_CHECK(
       tensor.device().type() == kStableCUDA,
-      "Expected tensor on CUDA device, got: ",
+      "Expected tensor on HIP device, got: ",
       device_type_name(tensor.device().type()));
 
   UniqueAVFrame av_frame(av_frame_alloc());
@@ -430,8 +456,8 @@ UniqueAVFrame CudaDeviceInterface::convert_tensor_to_av_frame_for_encoding(
   av_frame->width = width;
   av_frame->pts = frame_index;
 
-  // FFmpeg's av_hwframe_get_buffer is used to allocate memory on CUDA device.
-  // TODO-VideoEncoder: (P2) Consider using pytorch to allocate CUDA memory for
+  // FFmpeg's av_hwframe_get_buffer is used to allocate memory on HIP device.
+  // TODO-VideoEncoder: (P2) Consider using pytorch to allocate HIP memory for
   // efficiency
   int ret =
       av_hwframe_get_buffer(codec_context->hw_frames_ctx, av_frame.get(), 0);
@@ -442,7 +468,7 @@ UniqueAVFrame CudaDeviceInterface::convert_tensor_to_av_frame_for_encoding(
 
   STD_TORCH_CHECK(
       av_frame != nullptr && av_frame->data[0] != nullptr,
-      "avFrame must be pre-allocated with CUDA memory");
+      "avFrame must be pre-allocated with HIP memory");
 
   // TODO VideoEncoder: Investigate ways to avoid this copy
   torch::stable::Tensor hwc_frame =
@@ -452,7 +478,7 @@ UniqueAVFrame CudaDeviceInterface::convert_tensor_to_av_frame_for_encoding(
   compute_rgb_to_yuv_matrix(
       codec_context->colorspace, codec_context->color_range, rgb_to_yuv_matrix);
 
-  cudaStream_t stream = get_current_cuda_stream(device_.index());
+  hipStream_t stream = get_current_cuda_stream(device_.index());
   launch_rgb_to_nv12_kernel(
       hwc_frame.const_data_ptr<uint8_t>(),
       av_frame->data[0],
@@ -473,7 +499,7 @@ UniqueAVFrame CudaDeviceInterface::convert_tensor_to_av_frame_for_encoding(
 }
 
 // Allocates and initializes AVHWFramesContext, and sets pixel format fields
-// to enable encoding with CUDA device. The hw_frames_ctx field is needed by
+// to enable encoding with HIP device. The hw_frames_ctx field is needed by
 // FFmpeg to allocate frames on GPU's memory.
 void CudaDeviceInterface::setup_hardware_frame_context_for_encoding(
     AVCodecContext* codec_context) {
@@ -488,7 +514,7 @@ void CudaDeviceInterface::setup_hardware_frame_context_for_encoding(
       "Failed to allocate hardware frames context for codec");
 
   codec_context->sw_pix_fmt = CudaDeviceInterface::CUDA_ENCODING_PIXEL_FORMAT;
-  // Always set pixel format to support CUDA encoding.
+  // Always set pixel format to support HIP encoding.
   codec_context->pix_fmt = AV_PIX_FMT_CUDA;
 
   AVHWFramesContext* hw_frames_ctx =
@@ -503,7 +529,7 @@ void CudaDeviceInterface::setup_hardware_frame_context_for_encoding(
     av_buffer_unref(&hw_frames_ctx_ref);
     STD_TORCH_CHECK(
         false,
-        "Failed to initialize CUDA frames context for codec: ",
+        "Failed to initialize HIP frames context for codec: ",
         get_ffmpeg_error_string_from_error_code(ret));
   }
   codec_context->hw_frames_ctx = hw_frames_ctx_ref;

@@ -11,7 +11,7 @@
 #include "NVDECCache.h"
 #include "NVDECCacheConfig.h"
 
-#include <cuda_runtime.h> // For cudaGetDevice
+#include <hip/hip_runtime.h> // For hipGetDevice
 
 extern "C" {
 #include <libavutil/hwcontext_cuda.h>
@@ -21,8 +21,8 @@ extern "C" {
 namespace facebook::torchcodec {
 
 NVDECCache* NVDECCache::get_cache_instances() {
-  // Intentionally leaked to avoid calling into CUDA/NVCUVID during static
-  // destruction, when the CUDA runtime may already be torn down.
+  // Intentionally leaked to avoid calling into HIP/NVCUVID during static
+  // destruction, when the HIP runtime may already be torn down.
   static NVDECCache* cache_instances = new NVDECCache[MAX_CUDA_GPUS];
   return cache_instances;
 }
@@ -32,8 +32,8 @@ NVDECCache& NVDECCache::get_cache(const StableDevice& device) {
 }
 
 UniqueCUvideodecoder NVDECCache::get_decoder(
-    CUVIDEOFORMAT* video_format,
-    cudaVideoSurfaceFormat surface_format) {
+    MACVIDEOFORMAT* video_format,
+    macVideoSurfaceFormat surface_format) {
   CacheKey key(video_format, surface_format);
   std::lock_guard<std::mutex> lock(cache_lock_);
 
@@ -64,8 +64,8 @@ void NVDECCache::evict_lru_entry() {
 }
 
 void NVDECCache::return_decoder(
-    CUVIDEOFORMAT* video_format,
-    cudaVideoSurfaceFormat surface_format,
+    MACVIDEOFORMAT* video_format,
+    macVideoSurfaceFormat surface_format,
     UniqueCUvideodecoder decoder) {
   STD_TORCH_CHECK(decoder != nullptr, "decoder must not be null");
 

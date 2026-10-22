@@ -60,7 +60,7 @@ decoder_core_cuda_sources = [
     "CUDACommon.cpp",
     "NVCUVIDRuntimeLoader.cpp",
     "color_conversion.cpp",
-    "color_conversion.cu",
+    "color_conversion.hip",
 ]
 
 # Shared by both the custom-ops and pybind-ops libraries.

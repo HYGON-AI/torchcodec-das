@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.18)
 project(TorchCodec)
+if(ENABLE_CUDA)
+    enable_language(HIP)
+endif()
 
 # Define LINUX platform variable globally
 if (UNIX AND NOT APPLE)

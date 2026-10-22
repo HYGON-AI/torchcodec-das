@@ -4,7 +4,7 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
-// NVDEC CUDA device interface that provides direct control over NVDEC
+// NVDEC HIP device interface that provides direct control over NVDEC
 // while keeping FFmpeg for demuxing. A lot of the logic, particularly the use
 // of a cache for the decoders, is inspired by DALI's implementation which is
 // APACHE 2.0:
@@ -63,14 +63,17 @@ class BetaCudaDeviceInterface : public DeviceInterface {
   void flush() override;
 
   // NVDEC callback functions (must be public for C callbacks)
-  int stream_property_change(CUVIDEOFORMAT* video_format);
-  int frame_ready_for_decoding(CUVIDPICPARAMS* pic_params);
-  int frame_ready_in_display_order(CUVIDPARSERDISPINFO* disp_info);
+  int stream_property_change(MACVIDEOFORMAT* video_format);
+  int frame_ready_for_decoding(MACVIDPICPARAMS* pic_params);
+  int frame_ready_in_display_order(MACVIDPARSERDISPINFO* disp_info);
 
   std::string get_details() override;
 
  private:
-  int send_cuvid_packet(CUVIDSOURCEDATAPACKET& cuvid_packet);
+  int send_cuvid_packet(MACVIDSOURCEDATAPACKET& cuvid_packet);
+
+  // Share parser setup between initialization and a full seek reset.
+  void create_video_parser();
 
   void send_seqhdr_packet();
 
@@ -83,13 +86,13 @@ class BetaCudaDeviceInterface : public DeviceInterface {
       ReferenceAVPacket& packet,
       ReferenceAVPacket& filtered_packet);
 
-  CUdeviceptr previously_mapped_frame_ = 0;
+  unsigned long long previously_mapped_frame_ = 0;
   void unmap_previous_frame();
 
   UniqueAVFrame convert_cuda_frame_to_av_frame(
-      CUdeviceptr frame_ptr,
+      unsigned long long frame_ptr,
       unsigned int pitch,
-      const CUVIDPARSERDISPINFO& disp_info);
+      const MACVIDPARSERDISPINFO& disp_info);
 
   UniqueAVFrame transfer_cpu_frame_to_gpu(
       UniqueAVFrame& cpu_frame,
@@ -99,12 +102,12 @@ class BetaCudaDeviceInterface : public DeviceInterface {
       FrameOutput& frame_output,
       std::optional<torch::stable::Tensor> pre_allocated_output_tensor);
 
-  CUvideoparser video_parser_ = nullptr;
+  MACvideoparser video_parser_ = nullptr;
   UniqueCUvideodecoder decoder_;
-  CUVIDEOFORMAT video_format_ = {};
-  CUVIDEOFORMATEX parser_ext_info_ = {};
+  MACVIDEOFORMAT video_format_ = {};
+  MACVIDEOFORMATEX parser_ext_info_ = {};
 
-  std::queue<CUVIDPARSERDISPINFO> ready_frames_;
+  std::queue<MACVIDPARSERDISPINFO> ready_frames_;
 
   bool eof_sent_ = false;
 
@@ -120,7 +123,7 @@ class BetaCudaDeviceInterface : public DeviceInterface {
   SwsConfig prev_sws_config_;
   Rotation rotation_ = Rotation::NONE;
   OutputDtype output_dtype_ = OutputDtype::UINT8;
-  cudaVideoSurfaceFormat surface_format_ = cudaVideoSurfaceFormat_NV12;
+  macVideoSurfaceFormat surface_format_ = macVideoSurfaceFormat_NV12;
 
   CachedColorMatrix cached_color_matrix_;
 };
@@ -160,8 +163,8 @@ class BetaCudaDeviceInterface : public DeviceInterface {
 // different from the display order.
 //
 // SendPacket(AVPacket)'s job is just to pass down the packet to the NVCUVID
-// parser by calling cuvidParseVideoData(packet). When
-// cuvidParseVideoData(packet) is called, it may trigger callbacks,
+// parser by calling macvidParseVideoData(packet). When
+// macvidParseVideoData(packet) is called, it may trigger callbacks,
 // particularly:
 // - streamPropertyChange(videoFormat): triggered once at the start of the
 //   stream, and possibly later if the stream properties change (e.g.
@@ -176,19 +179,19 @@ class BetaCudaDeviceInterface : public DeviceInterface {
 //
 // When receiveFrame(AVFrame) is called, if readyFrames_ is not empty, we pop
 // the front of the queue, which is the next frame in display order, and map it
-// to an AVFrame by calling cuvidMapVideoFrame(). If readyFrames_ is empty we
+// to an AVFrame by calling macvidMapVideoFrame(). If readyFrames_ is empty we
 // return EAGAIN to indicate the caller should send more packets.
 //
 // There is potentially a small inefficiency due to the callback design: in
 // order for us to know that a frame is ready in display order, we need the
 // frameReadyInDisplayOrder callback to be triggered. This can only happen
-// within cuvidParseVideoData(packet) in sendPacket(). This means there may be
+// within macvidParseVideoData(packet) in sendPacket(). This means there may be
 // the following sequence of calls:
 //
 // sendPacket(relevantAVPacket)
-//   cuvidParseVideoData(relevantAVPacket)
+//   macvidParseVideoData(relevantAVPacket)
 //     frameReadyForDecoding()
-//       cuvidDecodePicture()            Send frame to NVDEC for async decoding
+//       macvidDecodePicture()            Send frame to NVDEC for async decoding
 //
 // receiveFrame() -> EAGAIN              Frame is potentially already decoded
 //                                       and could be returned, but we don't
@@ -198,7 +201,7 @@ class BetaCudaDeviceInterface : public DeviceInterface {
 //                                       potentially irrelevant packet.
 //
 // sendPacket(irrelevantAVPacket)
-//   cuvidParseVideoData(irrelevantAVPacket)
+//   macvidParseVideoData(irrelevantAVPacket)
 //     frameReadyInDisplayOrder()       Only now do we know that our target
 //                                      frame is ready.
 //

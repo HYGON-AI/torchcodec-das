@@ -34,7 +34,7 @@ ColorConverter::ColorConverter(
   // the color-converter needs its own device_interface_, but at the same time
   // the color-conversion *must* be third-party aware, and the only way to
   // achieve that for now is via the interface.
-  // This will become very relevant when we tackle CUDA, so we can defer until
+  // This will become very relevant when we tackle HIP, so we can defer until
   // then. For now this is an OK hack.
   std::vector<std::unique_ptr<Transform>> no_transforms;
   device_interface_->initialize_video(

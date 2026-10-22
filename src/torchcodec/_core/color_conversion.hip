@@ -1,3 +1,4 @@
+#include "hip/hip_runtime.h"
 // Copyright (c) Meta Platforms, Inc. and affiliates.
 // All rights reserved.
 //
@@ -138,7 +139,7 @@ void launch_nv12_to_rgb_kernel(
     int uv_pitch,
     int rgb_pitch,
     const float color_matrix[3][4],
-    cudaStream_t stream) {
+    hipStream_t stream) {
   const auto& cm = *reinterpret_cast<const ColorMatrix*>(color_matrix);
 
   dim3 block(32, 2);
@@ -146,7 +147,7 @@ void launch_nv12_to_rgb_kernel(
       (width / 2 + block.x - 1) / block.x,
       (height / 2 + block.y - 1) / block.y);
 
-  yuv_to_rgb_kernel<uint8_t, uchar2><<<grid, block, 0, stream>>>(
+ hipLaunchKernelGGL(( yuv_to_rgb_kernel<uint8_t, uchar2>), dim3(grid), dim3(block), 0, stream, 
       y_plane,
       uv_plane,
       rgb_output,
@@ -170,7 +171,7 @@ void launch_p016_to_rgb16_kernel(
     int rgb_pitch,
     int bit_depth,
     const float color_matrix[3][4],
-    cudaStream_t stream) {
+    hipStream_t stream) {
   const auto& cm = *reinterpret_cast<const ColorMatrix*>(color_matrix);
 
   int y_pitch_elements = y_pitch / static_cast<int>(sizeof(uint16_t));
@@ -183,7 +184,7 @@ void launch_p016_to_rgb16_kernel(
       (width / 2 + block.x - 1) / block.x,
       (height / 2 + block.y - 1) / block.y);
 
-  yuv_to_rgb_kernel<uint16_t, ushort2><<<grid, block, 0, stream>>>(
+ hipLaunchKernelGGL(( yuv_to_rgb_kernel<uint16_t, ushort2>), dim3(grid), dim3(block), 0, stream, 
       y_plane,
       uv_plane,
       rgb_output,
@@ -285,7 +286,7 @@ void launch_rgb_to_nv12_kernel(
     int y_pitch,
     int uv_pitch,
     const float color_matrix[3][4],
-    cudaStream_t stream) {
+    hipStream_t stream) {
   const auto& cm = *reinterpret_cast<const ColorMatrix*>(color_matrix);
 
   dim3 block(32, 2);
@@ -293,7 +294,7 @@ void launch_rgb_to_nv12_kernel(
       (width / 2 + block.x - 1) / block.x,
       (height / 2 + block.y - 1) / block.y);
 
-  rgb_to_nv12_kernel<<<grid, block, 0, stream>>>(
+ hipLaunchKernelGGL(( rgb_to_nv12_kernel), dim3(grid), dim3(block), 0, stream, 
       rgb_input,
       y_plane,
       uv_plane,

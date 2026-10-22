@@ -1,3 +1,4 @@
+#include "hip/hip_runtime.h"
 // Copyright (c) Meta Platforms, Inc. and affiliates.
 // All rights reserved.
 //
@@ -191,7 +192,7 @@ void compute_rgb_to_yuv_matrix(
 torch::stable::Tensor convert_yuv_frame_to_rgb(
     UniqueAVFrame& av_frame,
     const StableDevice& device,
-    cudaStream_t nvdec_stream,
+    hipStream_t nvdec_stream,
     std::optional<torch::stable::Tensor> pre_allocated_output_tensor,
     const FrameDims& output_dims,
     bool is_p016,
@@ -221,7 +222,7 @@ torch::stable::Tensor convert_yuv_frame_to_rgb(
         FrameDims(out_height, out_width), device, out_dtype);
   }
 
-  cudaStream_t stream = get_current_cuda_stream(device.index());
+  hipStream_t stream = get_current_cuda_stream(device.index());
   sync_streams(
       /*runningStream=*/nvdec_stream, /*waitingStream=*/stream);
 

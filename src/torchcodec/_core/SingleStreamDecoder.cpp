@@ -1388,7 +1388,7 @@ bool SingleStreamDecoder::can_we_avoid_seeking() const {
   // The reorder buffer (has_b_frames) is a codec property that applies
   // in all scenarios, but the `thread_count - 1` in-flight frames only exist
   // with FFmpeg FRAME threading, in the CPU decoding path. On other devices
-  // (e.g. CUDA) decoding doesn't depend on thread_count, and with SLICE
+  // (e.g. HIP) decoding doesn't depend on thread_count, and with SLICE
   // threading the threads cooperate on a single frame rather than pipelining
   // several frames. Note that FRAME threading is the default across the vast
   // majority of codecs, so our check is just to be on the safe side.
@@ -1483,6 +1483,13 @@ UniqueAVFrame SingleStreamDecoder::decode_av_frame(
     }
 
     decode_stats_.num_frames_received_by_decoder++;
+    if (device_interface_->device().is_cuda()) {
+      auto hipStatus = hipStreamSynchronize(0);
+      STD_TORCH_CHECK(
+          hipStatus == hipSuccess,
+          "hipStreamSynchronize failed in decodeAVFrame: ",
+          hipGetErrorString(hipStatus));
+    }
     // Is this the kind of frame we're looking for?
     if (status == AVSUCCESS && filter_function(av_frame)) {
       // Yes, this is the frame we'll return; break out of the decoding loop.

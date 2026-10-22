@@ -5,7 +5,19 @@
 # LICENSE file in the root directory of this source tree.
 
 import os
+import sys
 from pathlib import Path
+
+if sys.platform.startswith("linux"):
+    # Prefer CLI tools shipped by the wheel over host ffmpeg/ffprobe.
+    _package_dir = Path(__file__).resolve().parent
+    _bundled_bin_dir = _package_dir / "bin"
+    if _bundled_bin_dir.is_dir():
+        _path_entries = os.environ.get("PATH", "").split(os.pathsep)
+        if str(_bundled_bin_dir) not in _path_entries:
+            os.environ["PATH"] = os.pathsep.join(
+                [str(_bundled_bin_dir), *_path_entries]
+            )
 
 # Note: usort wants to put Frame and FrameBatch after decoders and samplers,
 # but that results in circular import.

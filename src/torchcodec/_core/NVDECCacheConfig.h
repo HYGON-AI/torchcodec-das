@@ -6,8 +6,8 @@
 
 #pragma once
 
-// This header is intentionally CUDA-free so it can be included from
-// custom_ops.cpp which is compiled without CUDA headers.
+// This header is intentionally HIP-free so it can be included from
+// custom_ops.cpp which is compiled without HIP headers.
 
 namespace facebook::torchcodec {
 

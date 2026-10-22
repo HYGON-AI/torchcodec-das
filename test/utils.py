@@ -134,6 +134,16 @@ def cuda_version_used_for_building_torch() -> tuple[int, int | None]:
     else:
         return tuple(int(x) for x in torch.version.cuda.split("."))
 
+def rocm_version_used_for_building_torch() -> tuple[int, int | None]:
+    # Return the HIP version that was used to build PyTorch. That's not always
+    # the same as the HIP version that is currently installed on the running
+    # machine, which is what we actually want. On the CI though, these are the
+    # same.
+    if torch.version.hip is None:
+        return None
+    else:
+        return tuple(int(x) for x in torch.version.hip.split(".")[0:2])
+
 
 def psnr(a, b, max_val=255) -> float:
     # Return Peak Signal-to-Noise Ratio (PSNR) between two tensors a and b. The
@@ -157,7 +167,7 @@ def psnr(a, b, max_val=255) -> float:
 def assert_frames_equal(*args, **kwargs):
     if sys.platform == "linux" and "x86" in platform.machine().lower():
         if args[0].device.type == "cuda":
-            atol = 3 if cuda_version_used_for_building_torch() >= (13, 0) else 2
+            atol = 3 if rocm_version_used_for_building_torch() >= (7, 0) else 2
             if ffmpeg_major_version == 4:
                 assert_tensor_close_on_at_least(
                     args[0], args[1], percentage=95, atol=atol

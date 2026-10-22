@@ -92,6 +92,15 @@ function(make_torchcodec_sublibrary
     # Avoid adding the "lib" prefix which we already add explicitly.
     set_target_properties(${library_name} PROPERTIES PREFIX "")
 
+    # On Linux, keep wheel-local shared libraries discoverable at runtime. This
+    # is needed for libraries loaded with dlopen(), such as libmaccodec.so.
+    if(LINUX)
+        set_target_properties(${library_name} PROPERTIES
+            BUILD_WITH_INSTALL_RPATH TRUE
+            INSTALL_RPATH "$ORIGIN"
+        )
+    endif()
+
     # On macOS, for wheels, add Homebrew's FFmpeg library path to the rpath so
     # that users with Homebrew-installed FFmpeg can use torchcodec without
     # setting DYLD_LIBRARY_PATH. See
@@ -131,6 +140,110 @@ function(make_torchcodec_sublibrary
 
 endfunction()
 
+function(install_maccodec_runtime_library)
+    if(NOT (LINUX AND ENABLE_CUDA))
+        return()
+    endif()
+
+    find_library(
+        MACCODEC_RUNTIME_LIBRARY
+        NAMES maccodec
+        HINTS ${TORCHCODEC_LIBAV_LIBRARY_DIRS} ENV LD_LIBRARY_PATH
+        NO_DEFAULT_PATH
+    )
+    if(NOT MACCODEC_RUNTIME_LIBRARY)
+        find_library(MACCODEC_RUNTIME_LIBRARY NAMES maccodec)
+    endif()
+    if(NOT MACCODEC_RUNTIME_LIBRARY)
+        message(FATAL_ERROR "Unable to find libmaccodec.so to package into the torchcodec wheel")
+    endif()
+
+    get_filename_component(MACCODEC_RUNTIME_LIBRARY_REALPATH "${MACCODEC_RUNTIME_LIBRARY}" REALPATH)
+    message(STATUS "Packaging ${MACCODEC_RUNTIME_LIBRARY_REALPATH} as libmaccodec.so")
+    install(
+        FILES "${MACCODEC_RUNTIME_LIBRARY_REALPATH}"
+        DESTINATION ${CMAKE_INSTALL_PREFIX}
+        RENAME libmaccodec.so
+    )
+
+    # libmaccodec loads the MacCodec wrapper dynamically. Since this dependency
+    # is not present in DT_NEEDED, auditwheel cannot discover it automatically.
+    # Package both the unversioned and SONAME-compatible names so dlopen works
+    # regardless of which name the SDK uses.
+    find_library(
+        MACCODEC_CODEC_WRAPPER
+        NAMES codec-wrapper
+        HINTS ${TORCHCODEC_LIBAV_LIBRARY_DIRS} ENV LD_LIBRARY_PATH
+        NO_DEFAULT_PATH
+    )
+    if(NOT MACCODEC_CODEC_WRAPPER)
+        find_library(MACCODEC_CODEC_WRAPPER NAMES codec-wrapper)
+    endif()
+    if(NOT MACCODEC_CODEC_WRAPPER)
+        message(FATAL_ERROR "Unable to find libcodec-wrapper.so to package into the torchcodec wheel")
+    endif()
+
+    get_filename_component(MACCODEC_CODEC_WRAPPER_REALPATH "${MACCODEC_CODEC_WRAPPER}" REALPATH)
+    message(STATUS "Packaging ${MACCODEC_CODEC_WRAPPER_REALPATH} as libcodec-wrapper.so")
+    install(
+        FILES "${MACCODEC_CODEC_WRAPPER_REALPATH}"
+        DESTINATION ${CMAKE_INSTALL_PREFIX}
+        RENAME libcodec-wrapper.so
+    )
+    install(
+        FILES "${MACCODEC_CODEC_WRAPPER_REALPATH}"
+        DESTINATION ${CMAKE_INSTALL_PREFIX}
+        RENAME libcodec-wrapper.so.1
+    )
+
+    # Package the SDK command-line tools as wheel-local resources. The tools
+    # use the same FFmpeg/MacCodec shared libraries as libmaccodec.
+    find_program(
+        MACCODEC_FFMPEG_EXECUTABLE
+        NAMES ffmpeg
+        HINTS ${TORCHCODEC_LIBAV_LIBRARY_DIRS}/../bin ENV PATH
+        NO_DEFAULT_PATH
+    )
+    find_program(
+        MACCODEC_FFPROBE_EXECUTABLE
+        NAMES ffprobe
+        HINTS ${TORCHCODEC_LIBAV_LIBRARY_DIRS}/../bin ENV PATH
+        NO_DEFAULT_PATH
+    )
+    if(NOT MACCODEC_FFMPEG_EXECUTABLE OR NOT MACCODEC_FFPROBE_EXECUTABLE)
+        message(FATAL_ERROR "Unable to find MacCodecSDK ffmpeg/ffprobe to package into the torchcodec wheel")
+    endif()
+    message(STATUS "Packaging ${MACCODEC_FFMPEG_EXECUTABLE} as bin/ffmpeg")
+    message(STATUS "Packaging ${MACCODEC_FFPROBE_EXECUTABLE} as bin/ffprobe")
+    install(
+        PROGRAMS ${MACCODEC_FFMPEG_EXECUTABLE} ${MACCODEC_FFPROBE_EXECUTABLE}
+        DESTINATION ${CMAKE_INSTALL_PREFIX}/bin
+    )
+
+    # libva loads the MacCodec backend by name at runtime. auditwheel cannot
+    # discover this dlopen dependency, so package the driver explicitly.
+    find_file(
+        MACCODEC_VA_DRIVER
+        NAMES mac_drv_video.so
+        HINTS ${TORCHCODEC_LIBAV_LIBRARY_DIRS} ENV LD_LIBRARY_PATH
+        NO_DEFAULT_PATH
+    )
+    if(NOT MACCODEC_VA_DRIVER)
+        find_file(MACCODEC_VA_DRIVER NAMES mac_drv_video.so)
+    endif()
+    if(NOT MACCODEC_VA_DRIVER)
+        message(FATAL_ERROR "Unable to find mac_drv_video.so to package into the torchcodec wheel")
+    endif()
+
+    get_filename_component(MACCODEC_VA_DRIVER_REALPATH "${MACCODEC_VA_DRIVER}" REALPATH)
+    message(STATUS "Packaging ${MACCODEC_VA_DRIVER_REALPATH} as mac_drv_video.so")
+    install(
+        FILES "${MACCODEC_VA_DRIVER_REALPATH}"
+        DESTINATION ${CMAKE_INSTALL_PREFIX}
+        RENAME mac_drv_video.so
+    )
+endfunction()
+
 function(make_torchcodec_libraries
     ffmpeg_major_version
     ffmpeg_target)
@@ -160,7 +273,7 @@ function(make_torchcodec_libraries
     )
 
     if(ENABLE_CUDA)
-        enable_language(CUDA)
+        enable_language(HIP)
         list(APPEND core_sources ${TORCHCODEC_DECODER_CORE_CUDA_SOURCES})
     endif()
 
@@ -332,6 +445,8 @@ function(make_torchcodec_libraries
         LIBRARY DESTINATION ${CMAKE_INSTALL_PREFIX}
         RUNTIME DESTINATION ${CMAKE_INSTALL_PREFIX}  # For Windows
     )
+
+    install_maccodec_runtime_library()
 
 endfunction()
 

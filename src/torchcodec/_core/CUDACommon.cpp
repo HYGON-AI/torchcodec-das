@@ -1,3 +1,4 @@
+#include "hip/hip_runtime.h"
 // Copyright (c) Meta Platforms, Inc. and affiliates.
 // All rights reserved.
 //
@@ -11,8 +12,8 @@
 
 namespace facebook::torchcodec {
 
-cudaStream_t get_current_cuda_stream(int32_t device_index) {
-  // This is the documented and blessed way to get the current CUDA stream with
+hipStream_t get_current_cuda_stream(int32_t device_index) {
+  // This is the documented and blessed way to get the current HIP stream with
   // the stable ABI. aoti_torch_get_current_cuda_stream, TORCH_ERROR_CODE_CHECK,
   // and the corresponding torch/csrc/inductor/aoti_torch/c/shim.h header are
   // all safe to use:
@@ -22,28 +23,28 @@ cudaStream_t get_current_cuda_stream(int32_t device_index) {
       aoti_torch_get_current_cuda_stream(device_index, &stream));
   // Note: no need for checking against nullptr stream, it's a valid default
   // stream value.
-  return static_cast<cudaStream_t>(stream);
+  return static_cast<hipStream_t>(stream);
 }
 
 // Make waitingStream wait until all work currently enqueued on runningStream
 // has completed.
-void sync_streams(cudaStream_t running_stream, cudaStream_t waiting_stream) {
-  cudaEvent_t event;
-  cudaError_t err = cudaEventCreate(&event);
+void sync_streams(hipStream_t running_stream, hipStream_t waiting_stream) {
+  hipEvent_t event;
+  hipError_t err = hipEventCreate(&event);
   STD_TORCH_CHECK(
-      err == cudaSuccess, "cudaEventCreate failed: ", cudaGetErrorString(err));
+      err == hipSuccess, "hipEventCreate failed: ", hipGetErrorString(err));
 
-  err = cudaEventRecord(event, running_stream);
+  err = hipEventRecord(event, running_stream);
   STD_TORCH_CHECK(
-      err == cudaSuccess, "cudaEventRecord failed: ", cudaGetErrorString(err));
+      err == hipSuccess, "hipEventRecord failed: ", hipGetErrorString(err));
 
-  err = cudaStreamWaitEvent(waiting_stream, event, 0);
+  err = hipStreamWaitEvent(waiting_stream, event, 0);
   STD_TORCH_CHECK(
-      err == cudaSuccess,
-      "cudaStreamWaitEvent failed: ",
-      cudaGetErrorString(err));
+      err == hipSuccess,
+      "hipStreamWaitEvent failed: ",
+      hipGetErrorString(err));
 
-  cudaEventDestroy(event);
+  hipEventDestroy(event);
 }
 
 void initialize_cuda_context_with_pytorch(const StableDevice& device) {
@@ -74,7 +75,7 @@ void validate_pre_allocated_tensor_shape(
 }
 
 int get_device_index(const StableDevice& device) {
-  // PyTorch uses int8_t as its torch::DeviceIndex, but FFmpeg and CUDA
+  // PyTorch uses int8_t as its torch::DeviceIndex, but FFmpeg and HIP
   // libraries use int. So we use int, too.
   int device_index = static_cast<int>(device.index());
   STD_TORCH_CHECK(
@@ -84,8 +85,8 @@ int get_device_index(const StableDevice& device) {
 
   if (device_index == -1) {
     STD_TORCH_CHECK(
-        cudaGetDevice(&device_index) == cudaSuccess,
-        "Failed to get current CUDA device.");
+        hipGetDevice(&device_index) == hipSuccess,
+        "Failed to get current HIP device.");
   }
   return device_index;
 }

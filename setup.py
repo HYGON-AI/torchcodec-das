@@ -231,6 +231,18 @@ def _write_version_files():
 
 _write_version_files()
 
+with open(_ROOT_DIR / "version.txt") as f:
+    base_version = f.readline().strip()
+ROCM_PATH = os.getenv("ROCM_PATH", "/opt/dtk/")
+dtk_path = Path(ROCM_PATH) / ".info" / "rocm_version"
+torch_version = "".join(torch.__version__.split("."))
+with open(dtk_path) as file:
+    dtk_version = file.read().strip().replace(".", "")
+hcu_version = f"{base_version}+das.dtk{dtk_version}.torch{torch_version}"
+with open(_ROOT_DIR / "src/torchcodec/version.py", "w") as f:
+    f.write("# Note that this file is generated during install.\n")
+    f.write(f"__version__ = '{hcu_version}'\n")
+
 setup(
     ext_modules=[fake_extension],
     cmdclass={"build_ext": CMakeBuild},

@@ -51,13 +51,13 @@ namespace facebook::torchcodec {
 // fail. Source: that's what we did, and we got user reports.
 //
 // So, we don't link against libnvcuvid.so. But we still want to call its
-// functions. So here's how it's done, we'll use cuvidCreateVideoParser as an
+// functions. So here's how it's done, we'll use macvidCreateVideoParser as an
 // example, but it works the same for all. We are largely following the
 // instructions from the NVCUVID docs:
 // https://docs.nvidia.com/video-technologies/video-codec-sdk/13.0/nvdec-video-decoder-api-prog-guide/index.html#dynamic-loading-nvidia-components
 //
 // This:
-// typedef CUresult CUDAAPI tcuvidCreateVideoParser(CUvideoparser*, CUVIDPARSERPARAMS*);
+// typedef hipError_t MACAPI tcuvidCreateVideoParser(MACvideoparser*, MACVIDPARSERPARAMS*);
 // defines tcuvidCreateVideoParser, which is the *type* of a *function*.
 // We define such a function of that type just below with:
 // static tcuvidCreateVideoParser* dl_cuvidCreateVideoParser = nullptr;
@@ -72,40 +72,40 @@ namespace facebook::torchcodec {
 // address of the actual code section. If all went well, by now, we can safely
 // call dl_cuvidCreateVideoParser(...);
 // All of that happens at runtime *after* import time, when the first instance
-// of the NVDEC CUDA interface is created, i.e. only when the user requests
-// CUDA decoding.
+// of the NVDEC HIP interface is created, i.e. only when the user requests
+// HIP decoding.
 //
 // At the bottom of this file we have an `extern "C"` section with function
 // definitions like:
 //
-// CUresult CUDAAPI cuvidCreateVideoParser(
-//  CUvideoparser* videoParser,
-//  CUVIDPARSERPARAMS* parserParams)  {...}
+// hipError_t MACAPI macvidCreateVideoParser(
+//  MACvideoparser* videoParser,
+//  MACVIDPARSERPARAMS* parserParams)  {...}
 //
 // These are the actual functions that are compiled against and called by the
-// NVDEC CUDA interface code. Crucially, these functions signature match exactly
-// the NVCUVID functions (as defined in cuviddec.h). Inside of
-// cuvidCreateVideoParser(...) we simply call the dl_cuvidCreateVideoParser
+// NVDEC HIP interface code. Crucially, these functions signature match exactly
+// the NVCUVID functions (as defined in libmaccodec/macviddec.h). Inside of
+// macvidCreateVideoParser(...) we simply call the dl_cuvidCreateVideoParser
 // function [pointer] that we dynamically loaded earlier.
 //
-// At runtime, within the NVDEC CUDA interface code we have a fallback mechanism
+// At runtime, within the NVDEC HIP interface code we have a fallback mechanism
 // to switch back to the CPU backend if any of the NVCUVID functions are not
 // available, or if libnvcuvid.so itself couldn't be found. This is what FFmpeg
 // does too.
 
 
 // Function pointers types
-typedef CUresult CUDAAPI tcuvidCreateVideoParser(CUvideoparser*, CUVIDPARSERPARAMS*);
-typedef CUresult CUDAAPI tcuvidParseVideoData(CUvideoparser, CUVIDSOURCEDATAPACKET*);
-typedef CUresult CUDAAPI tcuvidDestroyVideoParser(CUvideoparser);
-typedef CUresult CUDAAPI tcuvidGetDecoderCaps(CUVIDDECODECAPS*);
-typedef CUresult CUDAAPI tcuvidCreateDecoder(CUvideodecoder*, CUVIDDECODECREATEINFO*);
-typedef CUresult CUDAAPI tcuvidDestroyDecoder(CUvideodecoder);
-typedef CUresult CUDAAPI tcuvidDecodePicture(CUvideodecoder, CUVIDPICPARAMS*);
-typedef CUresult CUDAAPI tcuvidMapVideoFrame(CUvideodecoder, int, unsigned int*, unsigned int*, CUVIDPROCPARAMS*);
-typedef CUresult CUDAAPI tcuvidUnmapVideoFrame(CUvideodecoder, unsigned int);
-typedef CUresult CUDAAPI tcuvidMapVideoFrame64(CUvideodecoder, int, unsigned long long*, unsigned int*, CUVIDPROCPARAMS*);
-typedef CUresult CUDAAPI tcuvidUnmapVideoFrame64(CUvideodecoder, unsigned long long);
+typedef hipError_t MACAPI tcuvidCreateVideoParser(MACvideoparser*, MACVIDPARSERPARAMS*);
+typedef hipError_t MACAPI tcuvidParseVideoData(MACvideoparser, MACVIDSOURCEDATAPACKET*);
+typedef hipError_t MACAPI tcuvidDestroyVideoParser(MACvideoparser);
+typedef hipError_t MACAPI tcuvidGetDecoderCaps(MACVIDDECODECAPS*);
+typedef hipError_t MACAPI tcuvidCreateDecoder(MACvideodecoder*, MACVIDDECODECREATEINFO*);
+typedef hipError_t MACAPI tcuvidDestroyDecoder(MACvideodecoder);
+typedef hipError_t MACAPI tcuvidDecodePicture(MACvideodecoder, MACVIDPICPARAMS*);
+typedef hipError_t MACAPI tcuvidMapVideoFrame(MACvideodecoder, int, unsigned int*, unsigned int*, MACVIDPROCPARAMS*);
+typedef hipError_t MACAPI tcuvidUnmapVideoFrame(MACvideodecoder, unsigned int);
+typedef hipError_t MACAPI tcuvidMapVideoFrame64(MACvideodecoder, int, unsigned long long*, unsigned int*, MACVIDPROCPARAMS*);
+typedef hipError_t MACAPI tcuvidUnmapVideoFrame64(MACvideodecoder, unsigned long long);
 /* clang-format on */
 
 // Global function pointers - will be dynamically loaded
@@ -157,9 +157,9 @@ bool load_library() {
     return false;
   }
 #else
-  g_nvcuvid_handle = dlopen("libnvcuvid.so", RTLD_NOW);
+  g_nvcuvid_handle = dlopen("libmaccodec.so", RTLD_NOW);
   if (g_nvcuvid_handle == nullptr) {
-    g_nvcuvid_handle = dlopen("libnvcuvid.so.1", RTLD_NOW);
+    g_nvcuvid_handle = dlopen("libmaccodec.so.1", RTLD_NOW);
   }
   if (g_nvcuvid_handle == nullptr) {
     return false;
@@ -184,27 +184,27 @@ bool load_nvcuvid_library() {
 
   // Load all function pointers. They'll be set to nullptr if not found.
   dl_cuvidCreateVideoParser =
-      bind_function<tcuvidCreateVideoParser>("cuvidCreateVideoParser");
+      bind_function<tcuvidCreateVideoParser>("macvidCreateVideoParser");
   dl_cuvidParseVideoData =
-      bind_function<tcuvidParseVideoData>("cuvidParseVideoData");
+      bind_function<tcuvidParseVideoData>("macvidParseVideoData");
   dl_cuvidDestroyVideoParser =
-      bind_function<tcuvidDestroyVideoParser>("cuvidDestroyVideoParser");
+      bind_function<tcuvidDestroyVideoParser>("macvidDestroyVideoParser");
   dl_cuvidGetDecoderCaps =
-      bind_function<tcuvidGetDecoderCaps>("cuvidGetDecoderCaps");
+      bind_function<tcuvidGetDecoderCaps>("macvidGetDecoderCaps");
   dl_cuvidCreateDecoder =
-      bind_function<tcuvidCreateDecoder>("cuvidCreateDecoder");
+      bind_function<tcuvidCreateDecoder>("macvidCreateDecoder");
   dl_cuvidDestroyDecoder =
-      bind_function<tcuvidDestroyDecoder>("cuvidDestroyDecoder");
+      bind_function<tcuvidDestroyDecoder>("macvidDestroyDecoder");
   dl_cuvidDecodePicture =
-      bind_function<tcuvidDecodePicture>("cuvidDecodePicture");
+      bind_function<tcuvidDecodePicture>("macvidDecodePicture");
   dl_cuvidMapVideoFrame =
-      bind_function<tcuvidMapVideoFrame>("cuvidMapVideoFrame");
+      bind_function<tcuvidMapVideoFrame>("macvidMapVideoFrame");
   dl_cuvidUnmapVideoFrame =
-      bind_function<tcuvidUnmapVideoFrame>("cuvidUnmapVideoFrame");
+      bind_function<tcuvidUnmapVideoFrame>("macvidUnmapVideoFrame");
   dl_cuvidMapVideoFrame64 =
-      bind_function<tcuvidMapVideoFrame64>("cuvidMapVideoFrame64");
+      bind_function<tcuvidMapVideoFrame64>("macvidMapVideoFrame64");
   dl_cuvidUnmapVideoFrame64 =
-      bind_function<tcuvidUnmapVideoFrame64>("cuvidUnmapVideoFrame64");
+      bind_function<tcuvidUnmapVideoFrame64>("macvidUnmapVideoFrame64");
 
   return is_loaded();
 }
@@ -213,109 +213,109 @@ bool load_nvcuvid_library() {
 
 extern "C" {
 
-CUresult CUDAAPI cuvidCreateVideoParser(
-    CUvideoparser* video_parser,
-    CUVIDPARSERPARAMS* parser_params) {
+hipError_t MACAPI macvidCreateVideoParser(
+    MACvideoparser* video_parser,
+    MACVIDPARSERPARAMS* parser_params) {
   STD_TORCH_CHECK(
       facebook::torchcodec::dl_cuvidCreateVideoParser,
-      "cuvidCreateVideoParser called but NVCUVID not loaded!");
+      "macvidCreateVideoParser called but NVCUVID not loaded!");
   return facebook::torchcodec::dl_cuvidCreateVideoParser(
       video_parser, parser_params);
 }
 
-CUresult CUDAAPI cuvidParseVideoData(
-    CUvideoparser video_parser,
-    CUVIDSOURCEDATAPACKET* cuvid_packet) {
+hipError_t MACAPI macvidParseVideoData(
+    MACvideoparser video_parser,
+    MACVIDSOURCEDATAPACKET* cuvid_packet) {
   STD_TORCH_CHECK(
       facebook::torchcodec::dl_cuvidParseVideoData,
-      "cuvidParseVideoData called but NVCUVID not loaded!");
+      "macvidParseVideoData called but NVCUVID not loaded!");
   return facebook::torchcodec::dl_cuvidParseVideoData(
       video_parser, cuvid_packet);
 }
 
-CUresult CUDAAPI cuvidDestroyVideoParser(CUvideoparser video_parser) {
+hipError_t MACAPI macvidDestroyVideoParser(MACvideoparser video_parser) {
   STD_TORCH_CHECK(
       facebook::torchcodec::dl_cuvidDestroyVideoParser,
-      "cuvidDestroyVideoParser called but NVCUVID not loaded!");
+      "macvidDestroyVideoParser called but NVCUVID not loaded!");
   return facebook::torchcodec::dl_cuvidDestroyVideoParser(video_parser);
 }
 
-CUresult CUDAAPI cuvidGetDecoderCaps(CUVIDDECODECAPS* caps) {
+hipError_t MACAPI macvidGetDecoderCaps(MACVIDDECODECAPS* caps) {
   STD_TORCH_CHECK(
       facebook::torchcodec::dl_cuvidGetDecoderCaps,
-      "cuvidGetDecoderCaps called but NVCUVID not loaded!");
+      "macvidGetDecoderCaps called but NVCUVID not loaded!");
   return facebook::torchcodec::dl_cuvidGetDecoderCaps(caps);
 }
 
-CUresult CUDAAPI cuvidCreateDecoder(
-    CUvideodecoder* decoder,
-    CUVIDDECODECREATEINFO* decoder_params) {
+hipError_t MACAPI macvidCreateDecoder(
+    MACvideodecoder* decoder,
+    MACVIDDECODECREATEINFO* decoder_params) {
   STD_TORCH_CHECK(
       facebook::torchcodec::dl_cuvidCreateDecoder,
-      "cuvidCreateDecoder called but NVCUVID not loaded!");
+      "macvidCreateDecoder called but NVCUVID not loaded!");
   return facebook::torchcodec::dl_cuvidCreateDecoder(decoder, decoder_params);
 }
 
-CUresult CUDAAPI cuvidDestroyDecoder(CUvideodecoder decoder) {
+hipError_t MACAPI macvidDestroyDecoder(MACvideodecoder decoder) {
   STD_TORCH_CHECK(
       facebook::torchcodec::dl_cuvidDestroyDecoder,
-      "cuvidDestroyDecoder called but NVCUVID not loaded!");
+      "macvidDestroyDecoder called but NVCUVID not loaded!");
   return facebook::torchcodec::dl_cuvidDestroyDecoder(decoder);
 }
 
-CUresult CUDAAPI
-cuvidDecodePicture(CUvideodecoder decoder, CUVIDPICPARAMS* pic_params) {
+hipError_t MACAPI
+macvidDecodePicture(MACvideodecoder decoder, MACVIDPICPARAMS* pic_params) {
   STD_TORCH_CHECK(
       facebook::torchcodec::dl_cuvidDecodePicture,
-      "cuvidDecodePicture called but NVCUVID not loaded!");
+      "macvidDecodePicture called but NVCUVID not loaded!");
   return facebook::torchcodec::dl_cuvidDecodePicture(decoder, pic_params);
 }
 
-#if !defined(__CUVID_DEVPTR64) || defined(__CUVID_INTERNAL)
+#if !defined(__MACVID_DEVPTR64) || defined(__MACVID_INTERNAL)
 // We need to protect the definition of the 32bit versions under the above
-// conditions (see cuviddec.h). Defining them unconditionally would cause
-// conflict compilation errors when cuviddec.h redefines those to the 64bit
+// conditions (see libmaccodec/macviddec.h). Defining them unconditionally would cause
+// conflict compilation errors when libmaccodec/macviddec.h redefines those to the 64bit
 // versions.
-CUresult CUDAAPI cuvidMapVideoFrame(
-    CUvideodecoder decoder,
+hipError_t MACAPI macvidMapVideoFrame(
+    MACvideodecoder decoder,
     int pix_index,
     unsigned int* frame_ptr,
     unsigned int* pitch,
-    CUVIDPROCPARAMS* proc_params) {
+    MACVIDPROCPARAMS* proc_params) {
   STD_TORCH_CHECK(
       facebook::torchcodec::dl_cuvidMapVideoFrame,
-      "cuvidMapVideoFrame called but NVCUVID not loaded!");
+      "macvidMapVideoFrame called but NVCUVID not loaded!");
   return facebook::torchcodec::dl_cuvidMapVideoFrame(
       decoder, pix_index, frame_ptr, pitch, proc_params);
 }
 
-CUresult CUDAAPI
-cuvidUnmapVideoFrame(CUvideodecoder decoder, unsigned int frame_ptr) {
+hipError_t MACAPI
+macvidUnmapVideoFrame(MACvideodecoder decoder, unsigned int frame_ptr) {
   STD_TORCH_CHECK(
       facebook::torchcodec::dl_cuvidUnmapVideoFrame,
-      "cuvidUnmapVideoFrame called but NVCUVID not loaded!");
+      "macvidUnmapVideoFrame called but NVCUVID not loaded!");
   return facebook::torchcodec::dl_cuvidUnmapVideoFrame(decoder, frame_ptr);
 }
 #endif
 
-CUresult CUDAAPI cuvidMapVideoFrame64(
-    CUvideodecoder decoder,
+hipError_t MACAPI macvidMapVideoFrame64(
+    MACvideodecoder decoder,
     int pix_index,
     unsigned long long* frame_ptr,
     unsigned int* pitch,
-    CUVIDPROCPARAMS* proc_params) {
+    MACVIDPROCPARAMS* proc_params) {
   STD_TORCH_CHECK(
       facebook::torchcodec::dl_cuvidMapVideoFrame64,
-      "cuvidMapVideoFrame64 called but NVCUVID not loaded!");
+      "macvidMapVideoFrame64 called but NVCUVID not loaded!");
   return facebook::torchcodec::dl_cuvidMapVideoFrame64(
       decoder, pix_index, frame_ptr, pitch, proc_params);
 }
 
-CUresult CUDAAPI
-cuvidUnmapVideoFrame64(CUvideodecoder decoder, unsigned long long frame_ptr) {
+hipError_t MACAPI
+macvidUnmapVideoFrame64(MACvideodecoder decoder, unsigned long long frame_ptr) {
   STD_TORCH_CHECK(
       facebook::torchcodec::dl_cuvidUnmapVideoFrame64,
-      "cuvidUnmapVideoFrame64 called but NVCUVID not loaded!");
+      "macvidUnmapVideoFrame64 called but NVCUVID not loaded!");
   return facebook::torchcodec::dl_cuvidUnmapVideoFrame64(decoder, frame_ptr);
 }
 

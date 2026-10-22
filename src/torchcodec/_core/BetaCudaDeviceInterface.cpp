@@ -1,3 +1,4 @@
+#include "hip/hip_runtime.h"
 // Copyright (c) Meta Platforms, Inc. and affiliates.
 // All rights reserved.
 //
@@ -31,35 +32,35 @@ namespace facebook::torchcodec {
 
 namespace {
 
-// Per-device cache for cuvidGetDecoderCaps results.
+// Per-device cache for macvidGetDecoderCaps results.
 // The key is a tuple of (device index, codec type, chroma format, bit depth
 // minus 8).
 struct DecoderCapsCache {
   using Key =
-      std::tuple<int, cudaVideoCodec, cudaVideoChromaFormat, unsigned int>;
-  std::map<Key, CUVIDDECODECAPS> cache;
+      std::tuple<int, macVideoCodec, macVideoChromaFormat, unsigned int>;
+  std::map<Key, MACVIDDECODECAPS> cache;
   std::mutex mutex;
 
-  std::pair<CUresult, CUVIDDECODECAPS> get_decoder_caps(
+  std::pair<hipError_t, MACVIDDECODECAPS> get_decoder_caps(
       int device_index,
-      cudaVideoCodec codec_type,
-      cudaVideoChromaFormat chroma_format,
+      macVideoCodec codec_type,
+      macVideoChromaFormat chroma_format,
       unsigned int bit_depth_minus8) {
     Key key{device_index, codec_type, chroma_format, bit_depth_minus8};
 
     std::lock_guard<std::mutex> lock(mutex);
     auto it = cache.find(key);
     if (it != cache.end()) {
-      return {CUDA_SUCCESS, it->second};
+      return {hipSuccess, it->second};
     }
 
-    CUVIDDECODECAPS caps = {};
+    MACVIDDECODECAPS caps = {};
     caps.eCodecType = codec_type;
     caps.eChromaFormat = chroma_format;
     caps.nBitDepthMinus8 = bit_depth_minus8;
 
-    CUresult result = cuvidGetDecoderCaps(&caps);
-    if (result == CUDA_SUCCESS) {
+    hipError_t result = macvidGetDecoderCaps(&caps);
+    if (result == hipSuccess) {
       cache[key] = caps;
     }
     return {result, caps};
@@ -71,9 +72,9 @@ static DecoderCapsCache& get_decoder_caps_cache() {
   return cache;
 }
 
-cudaVideoSurfaceFormat get_preferred_surface_format(OutputDtype output_dtype) {
-  return output_dtype == OutputDtype::FLOAT32 ? cudaVideoSurfaceFormat_P016
-                                              : cudaVideoSurfaceFormat_NV12;
+macVideoSurfaceFormat get_preferred_surface_format(OutputDtype output_dtype) {
+  return output_dtype == OutputDtype::FLOAT32 ? macVideoSurfaceFormat_P016
+                                              : macVideoSurfaceFormat_NV12;
 }
 
 static bool g_cuda_nvdec = register_device_interface(
@@ -82,34 +83,34 @@ static bool g_cuda_nvdec = register_device_interface(
       return new BetaCudaDeviceInterface(device);
     });
 
-static int CUDAAPI
-pfn_sequence_callback(void* p_user_data, CUVIDEOFORMAT* video_format) {
+static int MACAPI
+pfn_sequence_callback(void* p_user_data, MACVIDEOFORMAT* video_format) {
   auto decoder = static_cast<BetaCudaDeviceInterface*>(p_user_data);
   return decoder->stream_property_change(video_format);
 }
 
-static int CUDAAPI
-pfn_decode_picture_callback(void* p_user_data, CUVIDPICPARAMS* pic_params) {
+static int MACAPI
+pfn_decode_picture_callback(void* p_user_data, MACVIDPICPARAMS* pic_params) {
   auto decoder = static_cast<BetaCudaDeviceInterface*>(p_user_data);
   return decoder->frame_ready_for_decoding(pic_params);
 }
 
-static int CUDAAPI pfn_display_picture_callback(
+static int MACAPI pfn_display_picture_callback(
     void* p_user_data,
-    CUVIDPARSERDISPINFO* disp_info) {
+    MACVIDPARSERDISPINFO* disp_info) {
   auto decoder = static_cast<BetaCudaDeviceInterface*>(p_user_data);
   return decoder->frame_ready_in_display_order(disp_info);
 }
 
 static UniqueCUvideodecoder create_decoder(
-    CUVIDEOFORMAT* video_format,
-    cudaVideoSurfaceFormat surface_format) {
+    MACVIDEOFORMAT* video_format,
+    macVideoSurfaceFormat surface_format) {
   // Decoder creation parameters, most are taken from DALI
-  CUVIDDECODECREATEINFO decoder_params = {};
+  MACVIDDECODECREATEINFO decoder_params = {};
   decoder_params.bitDepthMinus8 = video_format->bit_depth_luma_minus8;
   decoder_params.ChromaFormat = video_format->chroma_format;
   decoder_params.OutputFormat = surface_format;
-  decoder_params.ulCreationFlags = cudaVideoCreate_Default;
+  decoder_params.ulCreationFlags = macVideoCreate_Default;
   decoder_params.CodecType = video_format->codec;
   decoder_params.ulHeight = video_format->coded_height;
   decoder_params.ulWidth = video_format->coded_width;
@@ -131,71 +132,67 @@ static UniqueCUvideodecoder create_decoder(
   decoder_params.display_area.top = video_format->display_area.top;
   decoder_params.display_area.bottom = video_format->display_area.bottom;
 
-  CUvideodecoder* decoder = new CUvideodecoder();
-  CUresult result = cuvidCreateDecoder(decoder, &decoder_params);
+  MACvideodecoder* decoder = new MACvideodecoder();
+  hipError_t result = macvidCreateDecoder(decoder, &decoder_params);
   STD_TORCH_CHECK(
-      result == CUDA_SUCCESS, "Failed to create NVDEC decoder: ", result);
+      result == hipSuccess, "Failed to create NVDEC decoder: ", result);
   return UniqueCUvideodecoder(decoder, CUvideoDecoderDeleter{});
 }
 
-std::optional<cudaVideoChromaFormat> validate_chroma_support(
+std::optional<macVideoChromaFormat> validate_chroma_support(
     const AVPixFmtDescriptor* desc) {
-  // Return the corresponding cudaVideoChromaFormat if supported, std::nullopt
+  // Return the corresponding macVideoChromaFormat if supported, std::nullopt
   // otherwise.
   STD_TORCH_CHECK(desc != nullptr, "desc can't be null");
 
   if (desc->nb_components == 1) {
-    return cudaVideoChromaFormat_Monochrome;
+    return macVideoChromaFormat_Monochrome;
   } else if (desc->nb_components >= 3 && !(desc->flags & AV_PIX_FMT_FLAG_RGB)) {
     // Make sure it's YUV: has chroma planes and isn't RGB
     if (desc->log2_chroma_w == 0 && desc->log2_chroma_h == 0) {
-      return cudaVideoChromaFormat_444; // 1x1 subsampling = 4:4:4
+      return macVideoChromaFormat_444; // 1x1 subsampling = 4:4:4
     } else if (desc->log2_chroma_w == 1 && desc->log2_chroma_h == 1) {
-      return cudaVideoChromaFormat_420; // 2x2 subsampling = 4:2:0
+      return macVideoChromaFormat_420; // 2x2 subsampling = 4:2:0
     } else if (desc->log2_chroma_w == 1 && desc->log2_chroma_h == 0) {
-      return cudaVideoChromaFormat_422; // 2x1 subsampling = 4:2:2
+      return macVideoChromaFormat_422; // 2x1 subsampling = 4:2:2
     }
   }
 
   return std::nullopt;
 }
 
-std::optional<cudaVideoCodec> validate_codec_support(AVCodecID codec_id) {
-  // Return the corresponding cudaVideoCodec if supported, std::nullopt
+std::optional<macVideoCodec> validate_codec_support(AVCodecID codec_id) {
+  // Return the corresponding macVideoCodec if supported, std::nullopt
   // otherwise
   // Note that we currently return nullopt (and thus fallback to CPU) for some
   // codecs that are technically supported by NVDEC, see comment below.
   switch (codec_id) {
     case AV_CODEC_ID_H264:
-      return cudaVideoCodec_H264;
+      return macVideoCodec_H264;
     case AV_CODEC_ID_HEVC:
-      return cudaVideoCodec_HEVC;
-    case AV_CODEC_ID_AV1:
-      return cudaVideoCodec_AV1;
+      return macVideoCodec_HEVC;
     case AV_CODEC_ID_VP9:
-      return cudaVideoCodec_VP9;
-    case AV_CODEC_ID_VP8:
-      return cudaVideoCodec_VP8;
+      return macVideoCodec_VP9;
     case AV_CODEC_ID_MPEG4:
-      return cudaVideoCodec_MPEG4;
+      return macVideoCodec_MPEG4;
     // Formats below are currently not tested, but they should "mostly" work.
     // MPEG1 was briefly locally tested and it was ok-ish despite duration being
     // off. Since they're far less popular, we keep them disabled by default but
     // we can consider enabling them upon user requests.
     // case AV_CODEC_ID_MPEG1VIDEO:
-    //   return cudaVideoCodec_MPEG1;
+    //   return macVideoCodec_MPEG1;
     // case AV_CODEC_ID_MPEG2VIDEO:
-    //   return cudaVideoCodec_MPEG2;
+    //   return macVideoCodec_MPEG2;
     // case AV_CODEC_ID_MJPEG:
-    //   return cudaVideoCodec_JPEG;
+    //   return macVideoCodec_JPEG;
     // case AV_CODEC_ID_VC1:
-    //   return cudaVideoCodec_VC1;
+    //   return macVideoCodec_VC1;
     default:
       return std::nullopt;
   }
 }
 
-std::optional<cudaVideoSurfaceFormat> get_nvdec_surface_format(
+std::optional<macVideoSurfaceFormat> get_nvdec_surface_format(
     const StableDevice& device,
     const SharedAVCodecContext& codec_context,
     OutputDtype output_dtype) {
@@ -223,7 +220,7 @@ std::optional<cudaVideoSurfaceFormat> get_nvdec_surface_format(
       codec_type.value(),
       chroma_format.value(),
       bit_depth_minus8);
-  if (result != CUDA_SUCCESS) {
+  if (result != hipSuccess) {
     return std::nullopt;
   }
 
@@ -239,7 +236,7 @@ std::optional<cudaVideoSurfaceFormat> get_nvdec_surface_format(
     return std::nullopt;
   }
 
-  // See nMaxMBCount in cuviddec.h
+  // See nMaxMBCount in libmaccodec/macviddec.h
   constexpr unsigned int macroblock_constant = 256;
   if (coded_width * coded_height / macroblock_constant > caps.nMaxMBCount) {
     return std::nullopt;
@@ -255,19 +252,19 @@ std::optional<cudaVideoSurfaceFormat> get_nvdec_surface_format(
   // NVDEC will decode to NV12, our kernel will do NV12 -> RGB producing
   // uint8, and maybePermuteAndConvertToFloat32 will cast uint8 -> float32.
   // For HDR content, NV12 would lose precision, so we fall back to CPU instead.
-  if (preferred_format == cudaVideoSurfaceFormat_P016 &&
+  if (preferred_format == macVideoSurfaceFormat_P016 &&
       bit_depth_minus8 == 0 &&
-      ((caps.nOutputFormatMask >> cudaVideoSurfaceFormat_NV12) & 1)) {
-    return cudaVideoSurfaceFormat_NV12;
+      ((caps.nOutputFormatMask >> macVideoSurfaceFormat_NV12) & 1)) {
+    return macVideoSurfaceFormat_NV12;
   }
 
   return std::nullopt;
 }
 
-// Callback for freeing CUDA memory associated with AVFrame see where it's used
+// Callback for freeing HIP memory associated with AVFrame see where it's used
 // for more details.
 void cuda_buffer_free_callback(void* opaque, [[maybe_unused]] uint8_t* data) {
-  cudaFree(opaque);
+  hipFree(opaque);
 }
 
 } // namespace
@@ -276,7 +273,7 @@ BetaCudaDeviceInterface::BetaCudaDeviceInterface(const StableDevice& device)
     : DeviceInterface(device) {
   STD_TORCH_CHECK(g_cuda_nvdec, "NvdecCudaDeviceInterface was not registered!");
   STD_TORCH_CHECK(
-      device_.type() == kStableCUDA, "Unsupported device: must be CUDA");
+      device_.type() == kStableCUDA, "Unsupported device: must be CUDA/HIP");
 
   initialize_cuda_context_with_pytorch(device_);
 
@@ -326,9 +323,13 @@ void BetaCudaDeviceInterface::initialize_video(
 
   initialize_bsf(codec_par, av_format_ctx);
 
-  // Create parser. Default values that aren't obvious are taken from DALI.
-  CUVIDPARSERPARAMS parser_params = {};
-  auto codec_type = validate_codec_support(codec_par->codec_id);
+  create_video_parser();
+}
+
+void BetaCudaDeviceInterface::create_video_parser() {
+  // Default values that aren't obvious are taken from DALI.
+  MACVIDPARSERPARAMS parser_params = {};
+  auto codec_type = validate_codec_support(codec_context_->codec_id);
   STD_TORCH_CHECK(
       codec_type.has_value(),
       "This should never happen, we should be using the CPU fallback by now. "
@@ -337,7 +338,7 @@ void BetaCudaDeviceInterface::initialize_video(
   parser_params.ulMaxNumDecodeSurfaces = 8;
   parser_params.ulMaxDisplayDelay = 0;
   // Callback setup, all are triggered by the parser within a call
-  // to cuvidParseVideoData
+  // to macvidParseVideoData
   parser_params.pUserData = this;
   parser_params.pfnSequenceCallback = pfn_sequence_callback;
   parser_params.pfnDecodePicture = pfn_decode_picture_callback;
@@ -346,12 +347,12 @@ void BetaCudaDeviceInterface::initialize_video(
   // Some containers (e.g. MP4/MOV) store codec config (H.264 SPS/PPS,
   // MPEG-4 VOS/VOL, etc.) in extradata rather than inline in the
   // bitstream. The NVCUVID parser needs this data to initialize, so we
-  // pass it via pExtVideoInfo. Same approach as DALI and FFmpeg cuviddec.
+  // pass it via pExtVideoInfo. Same approach as DALI and FFmpeg macviddec.
   // DALI does the same thing
   // https://github.com/NVIDIA/DALI/blob/ae79f316ae9b14c464d9cb98465f7f783da9ea89/dali/operators/video/frames_decoder_gpu.cc#L402-L408
   //
-  const uint8_t* seqhdr = codec_par->extradata;
-  int seqhdr_data_size = codec_par->extradata_size;
+  const uint8_t* seqhdr = codec_context_->extradata;
+  int seqhdr_data_size = codec_context_->extradata_size;
   if (bitstream_filter_ && bitstream_filter_->par_out->extradata_size > 0) {
     // when a BSF is used (e.g. h264_mp4toannexb), we must pass the
     // *filtered* extradata!
@@ -367,9 +368,9 @@ void BetaCudaDeviceInterface::initialize_video(
     parser_params.pExtVideoInfo = &parser_ext_info_;
   }
 
-  CUresult result = cuvidCreateVideoParser(&video_parser_, &parser_params);
+  hipError_t result = macvidCreateVideoParser(&video_parser_, &parser_params);
   STD_TORCH_CHECK(
-      result == CUDA_SUCCESS, "Failed to create video parser: ", result);
+      result == hipSuccess, "Failed to create video parser: ", result);
 
   send_seqhdr_packet();
 }
@@ -380,13 +381,13 @@ void BetaCudaDeviceInterface::send_seqhdr_packet() {
   // FFmpeg's nvcuviddec.c does the same thing (not the nvdec.c one, because it
   // doesn't rely on the nvcuvid parser):
   // -
-  // https://github.com/FFmpeg/FFmpeg/blob/d244d438c372b76d825be4527fccfd162429010a/libavcodec/cuviddec.c#L1211
+  // https://github.com/FFmpeg/FFmpeg/blob/d244d438c372b76d825be4527fccfd162429010a/libavcodec/macviddec.c#L1211
   // -
-  // https://github.com/FFmpeg/FFmpeg/blob/d244d438c372b76d825be4527fccfd162429010a/libavcodec/cuviddec.c#L1157
+  // https://github.com/FFmpeg/FFmpeg/blob/d244d438c372b76d825be4527fccfd162429010a/libavcodec/macviddec.c#L1157
   if (parser_ext_info_.format.seqhdr_data_length == 0) {
     return;
   }
-  CUVIDSOURCEDATAPACKET seq_pkt = {};
+  MACVIDSOURCEDATAPACKET seq_pkt = {};
   seq_pkt.payload = parser_ext_info_.raw_seqhdr_data;
   seq_pkt.payload_size = parser_ext_info_.format.seqhdr_data_length;
   send_cuvid_packet(seq_pkt);
@@ -394,19 +395,18 @@ void BetaCudaDeviceInterface::send_seqhdr_packet() {
 
 BetaCudaDeviceInterface::~BetaCudaDeviceInterface() {
   if (decoder_) {
-    // DALI doesn't seem to do any particular cleanup of the decoder before
-    // sending it to the cache, so we probably don't need to do anything either.
-    // Just to be safe, we flush.
-    // What happens to those decode surfaces that haven't yet been mapped is
-    // unclear.
+    // Reset all decoded-picture state before returning a decoder to the cache.
+    // For codecs without an out-of-band sequence header, the reset parser
+    // creates its decoder lazily on the next packet, so decoder_ may be null.
     flush();
-    unmap_previous_frame();
-    NVDECCache::get_cache(device_).return_decoder(
-        &video_format_, surface_format_, std::move(decoder_));
+    if (decoder_) {
+      NVDECCache::get_cache(device_).return_decoder(
+          &video_format_, surface_format_, std::move(decoder_));
+    }
   }
 
   if (video_parser_) {
-    cuvidDestroyVideoParser(video_parser_);
+    macvidDestroyVideoParser(video_parser_);
     video_parser_ = nullptr;
   }
 }
@@ -503,15 +503,15 @@ void BetaCudaDeviceInterface::initialize_bsf(
       get_ffmpeg_error_string_from_error_code(ret_val));
 }
 
-// This callback is called by the parser within cuvidParseVideoData when there
+// This callback is called by the parser within macvidParseVideoData when there
 // is a change in the stream's properties (like resolution change), as specified
-// by CUVIDEOFORMAT. Particularly (but not just!), this is called at the very
+// by MACVIDEOFORMAT. Particularly (but not just!), this is called at the very
 // start of the stream.
 // TODONVDEC P1: Code below mostly assume this is called only once at the start,
 // we should handle the case of multiple calls. Probably need to flush buffers,
 // etc.
 int BetaCudaDeviceInterface::stream_property_change(
-    CUVIDEOFORMAT* video_format) {
+    MACVIDEOFORMAT* video_format) {
   STD_TORCH_CHECK(video_format != nullptr, "Invalid video format");
 
   video_format_ = *video_format;
@@ -561,10 +561,10 @@ int BetaCudaDeviceInterface::send_packet(ReferenceAVPacket& packet) {
   ReferenceAVPacket filtered_packet(filtered_auto_packet);
   ReferenceAVPacket& packet_to_send = apply_bsf(packet, filtered_packet);
 
-  CUVIDSOURCEDATAPACKET cuvid_packet = {};
+  MACVIDSOURCEDATAPACKET cuvid_packet = {};
   cuvid_packet.payload = packet_to_send->data;
   cuvid_packet.payload_size = packet_to_send->size;
-  cuvid_packet.flags = CUVID_PKT_TIMESTAMP;
+  cuvid_packet.flags = MACVID_PKT_TIMESTAMP;
   cuvid_packet.timestamp = packet_to_send->pts;
 
   return send_cuvid_packet(cuvid_packet);
@@ -575,17 +575,17 @@ int BetaCudaDeviceInterface::send_eof_packet() {
     return cpu_fallback_->send_eof_packet();
   }
 
-  CUVIDSOURCEDATAPACKET cuvid_packet = {};
-  cuvid_packet.flags = CUVID_PKT_ENDOFSTREAM;
+  MACVIDSOURCEDATAPACKET cuvid_packet = {};
+  cuvid_packet.flags = MACVID_PKT_ENDOFSTREAM;
   eof_sent_ = true;
 
   return send_cuvid_packet(cuvid_packet);
 }
 
 int BetaCudaDeviceInterface::send_cuvid_packet(
-    CUVIDSOURCEDATAPACKET& cuvid_packet) {
-  CUresult result = cuvidParseVideoData(video_parser_, &cuvid_packet);
-  return result == CUDA_SUCCESS ? AVSUCCESS : AVERROR_EXTERNAL;
+    MACVIDSOURCEDATAPACKET& cuvid_packet) {
+  hipError_t result = macvidParseVideoData(video_parser_, &cuvid_packet);
+  return result == hipSuccess ? AVSUCCESS : AVERROR_EXTERNAL;
 }
 
 ReferenceAVPacket& BetaCudaDeviceInterface::apply_bsf(
@@ -615,31 +615,31 @@ ReferenceAVPacket& BetaCudaDeviceInterface::apply_bsf(
   return filtered_packet;
 }
 
-// Parser triggers this callback within cuvidParseVideoData when a frame is
+// Parser triggers this callback within macvidParseVideoData when a frame is
 // ready to be decoded, i.e. the parser received all the necessary packets for a
 // given frame. It means we can send that frame to be decoded by the hardware
-// NVDEC decoder by calling cuvidDecodePicture.
+// NVDEC decoder by calling macvidDecodePicture.
 int BetaCudaDeviceInterface::frame_ready_for_decoding(
-    CUVIDPICPARAMS* pic_params) {
+    MACVIDPICPARAMS* pic_params) {
   STD_TORCH_CHECK(pic_params != nullptr, "Invalid picture parameters");
   STD_TORCH_CHECK(decoder_, "Decoder not initialized before picture decode");
   // Send frame to be decoded by NVDEC. This may or may not block, depending on
   // the internal state of the NVDEC. Presumably, when it blocks, it gets
   // automatically unblocked once a frame has been decoded, although how and
   // when it happens is unclear. The docs say:
-  // > cuvidDecodePicture() will stall if wait queue on NVDEC inside driver is
+  // > macvidDecodePicture() will stall if wait queue on NVDEC inside driver is
   //   full.
-  // and cuviddec.h says:
-  // > cuvidDecodePicture may block the calling thread if there are too many
+  // and libmaccodec/macviddec.h says:
+  // > macvidDecodePicture may block the calling thread if there are too many
   //   pictures pending in the decode queue.
-  CUresult result = cuvidDecodePicture(*decoder_.get(), pic_params);
+  hipError_t result = macvidDecodePicture(*decoder_.get(), pic_params);
 
   // Yes, you're reading that right, 0 means error, 1 means success
-  return (result == CUDA_SUCCESS);
+  return (result == hipSuccess);
 }
 
 int BetaCudaDeviceInterface::frame_ready_in_display_order(
-    CUVIDPARSERDISPINFO* disp_info) {
+    MACVIDPARSERDISPINFO* disp_info) {
   ready_frames_.push(*disp_info);
   return 1; // success
 }
@@ -656,21 +656,21 @@ int BetaCudaDeviceInterface::receive_frame(UniqueAVFrame& av_frame) {
     return eof_sent_ ? AVERROR_EOF : AVERROR(EAGAIN);
   }
 
-  CUVIDPARSERDISPINFO disp_info = ready_frames_.front();
+  MACVIDPARSERDISPINFO disp_info = ready_frames_.front();
   ready_frames_.pop();
 
-  CUVIDPROCPARAMS proc_params = {};
+  MACVIDPROCPARAMS proc_params = {};
   proc_params.progressive_frame = disp_info.progressive_frame;
   proc_params.top_field_first = disp_info.top_field_first;
   proc_params.unpaired_field = disp_info.repeat_first_field < 0;
   // We set the NVDEC stream to the current stream. It will be waited upon
   // by the color conversion stream before any color conversion.
-  // Re types: we get a cudaStream_t from PyTorch but it's interchangeable with
-  // CUstream
+  // Re types: we get a hipStream_t from PyTorch but it's interchangeable with
+  // hipStream_t
   proc_params.output_stream =
-      reinterpret_cast<CUstream>(get_current_cuda_stream(device_.index()));
+      reinterpret_cast<hipStream_t>(get_current_cuda_stream(device_.index()));
 
-  CUdeviceptr frame_ptr = 0;
+  unsigned long long frame_ptr = 0;
   unsigned int pitch = 0;
 
   // We know the frame we want was sent to the hardware decoder, but now we need
@@ -689,13 +689,13 @@ int BetaCudaDeviceInterface::receive_frame(UniqueAVFrame& av_frame) {
   // SingleStreamDecoder. Either way, the underlying output surface can be
   // safely re-used.
   unmap_previous_frame();
-  CUresult result = cuvidMapVideoFrame(
+  hipError_t result = macvidMapVideoFrame(
       *decoder_.get(),
       disp_info.picture_index,
       &frame_ptr,
       &pitch,
       &proc_params);
-  if (result != CUDA_SUCCESS) {
+  if (result != hipSuccess) {
     return AVERROR_EXTERNAL;
   }
   previously_mapped_frame_ = frame_ptr;
@@ -709,18 +709,18 @@ void BetaCudaDeviceInterface::unmap_previous_frame() {
   if (previously_mapped_frame_ == 0) {
     return;
   }
-  CUresult result =
-      cuvidUnmapVideoFrame(*decoder_.get(), previously_mapped_frame_);
+  hipError_t result =
+      macvidUnmapVideoFrame(*decoder_.get(), previously_mapped_frame_);
   STD_TORCH_CHECK(
-      result == CUDA_SUCCESS, "Failed to unmap previous frame: ", result);
+      result == hipSuccess, "Failed to unmap previous frame: ", result);
   previously_mapped_frame_ = 0;
 }
 
 UniqueAVFrame BetaCudaDeviceInterface::convert_cuda_frame_to_av_frame(
-    CUdeviceptr frame_ptr,
+    unsigned long long frame_ptr,
     unsigned int pitch,
-    const CUVIDPARSERDISPINFO& disp_info) {
-  STD_TORCH_CHECK(frame_ptr != 0, "Invalid CUDA frame pointer");
+    const MACVIDPARSERDISPINFO& disp_info) {
+  STD_TORCH_CHECK(frame_ptr != 0, "Invalid HIP frame pointer");
 
   // Get frame dimensions from video format display area (not coded dimensions)
   // This matches DALI's approach and avoids padding issues
@@ -738,7 +738,7 @@ UniqueAVFrame BetaCudaDeviceInterface::convert_cuda_frame_to_av_frame(
 
   av_frame->width = width;
   av_frame->height = height;
-  av_frame->format = (surface_format_ == cudaVideoSurfaceFormat_P016)
+  av_frame->format = (surface_format_ == macVideoSurfaceFormat_P016)
       ? AV_PIX_FMT_P016LE
       : AV_PIX_FMT_NV12;
   av_frame->pts = disp_info.timestamp;
@@ -808,19 +808,40 @@ void BetaCudaDeviceInterface::flush() {
     return;
   }
 
-  // The NVCUVID docs mention that after seeking, i.e. when flush() is called,
-  // we should send a packet with the CUVID_PKT_DISCONTINUITY flag. The docs
-  // don't say whether this should be an empty packet, or whether it should be a
-  // flag on the next non-empty packet. It doesn't matter: neither work :)
-  // Sending an EOF packet, however, does work. So we do that. And we re-set the
-  // eofSent_ flag to false because that's not a true EOF notification.
-  send_eof_packet();
-  eof_sent_ = false;
+  unmap_previous_frame();
 
-  std::queue<CUVIDPARSERDISPINFO> empty_queue;
+  // Drain pending work before destroying parser/decoder state. EOF alone is
+  // insufficient on MacCodec: repeated seeks return stale pictures even when
+  // only the parser is recreated. Discard any callbacks produced by draining.
+  int drain_status = send_eof_packet();
+  STD_TORCH_CHECK(
+      drain_status == AVSUCCESS, "Failed to drain MacCodec while flushing");
+
+  std::queue<MACVIDPARSERDISPINFO> empty_queue;
   std::swap(ready_frames_, empty_queue);
 
-  send_seqhdr_packet();
+  if (video_parser_) {
+    hipError_t destroy_status = macvidDestroyVideoParser(video_parser_);
+    STD_TORCH_CHECK(
+        destroy_status == hipSuccess,
+        "Failed to destroy MacCodec parser while flushing: ",
+        destroy_status);
+    video_parser_ = nullptr;
+  }
+
+  // The MacCodec decoder keeps reference pictures/output surfaces separately
+  // from the parser. Reusing it after a discontinuity can still return a
+  // surface from the previous GOP, so discard it as part of the reset. The
+  // recreated parser will invoke stream_property_change() and create a fresh
+  // decoder before the next packet is accepted.
+  decoder_.reset();
+
+  if (bitstream_filter_) {
+    av_bsf_flush(bitstream_filter_.get());
+  }
+
+  eof_sent_ = false;
+  create_video_parser();
 }
 
 UniqueAVFrame BetaCudaDeviceInterface::transfer_cpu_frame_to_gpu(
@@ -897,12 +918,12 @@ UniqueAVFrame BetaCudaDeviceInterface::transfer_cpu_frame_to_gpu(
   size_t total_size = static_cast<size_t>(y_size + uv_size);
 
   uint8_t* cuda_buffer = nullptr;
-  cudaError_t err =
-      cudaMalloc(reinterpret_cast<void**>(&cuda_buffer), total_size);
+  hipError_t err =
+      hipMalloc(reinterpret_cast<void**>(&cuda_buffer), total_size);
   STD_TORCH_CHECK(
-      err == cudaSuccess,
-      "Failed to allocate CUDA memory: ",
-      cudaGetErrorString(err));
+      err == hipSuccess,
+      "Failed to allocate HIP memory: ",
+      hipGetErrorString(err));
 
   UniqueAVFrame gpu_frame(av_frame_alloc());
   STD_TORCH_CHECK(gpu_frame != nullptr, "Failed to allocate GPU AVFrame");
@@ -915,34 +936,34 @@ UniqueAVFrame BetaCudaDeviceInterface::transfer_cpu_frame_to_gpu(
   gpu_frame->linesize[0] = row_bytes;
   gpu_frame->linesize[1] = row_bytes;
 
-  // Note that we use cudaMemcpy2D here instead of cudaMemcpy because the
+  // Note that we use hipMemcpy2D here instead of hipMemcpy because the
   // linesizes (strides) may be different than the widths for the input CPU
-  // frame. That's precisely what cudaMemcpy2D is for.
-  err = cudaMemcpy2D(
+  // frame. That's precisely what hipMemcpy2D is for.
+  err = hipMemcpy2D(
       gpu_frame->data[0],
       gpu_frame->linesize[0],
       intermediate_cpu_frame->data[0],
       intermediate_cpu_frame->linesize[0],
       row_bytes,
       even_height,
-      cudaMemcpyHostToDevice);
+      hipMemcpyHostToDevice);
   STD_TORCH_CHECK(
-      err == cudaSuccess,
+      err == hipSuccess,
       "Failed to copy Y plane to GPU: ",
-      cudaGetErrorString(err));
+      hipGetErrorString(err));
 
-  err = cudaMemcpy2D(
+  err = hipMemcpy2D(
       gpu_frame->data[1],
       gpu_frame->linesize[1],
       intermediate_cpu_frame->data[1],
       intermediate_cpu_frame->linesize[1],
       row_bytes,
       even_height / 2,
-      cudaMemcpyHostToDevice);
+      hipMemcpyHostToDevice);
   STD_TORCH_CHECK(
-      err == cudaSuccess,
+      err == hipSuccess,
       "Failed to copy UV plane to GPU: ",
-      cudaGetErrorString(err));
+      hipGetErrorString(err));
 
   ret = av_frame_copy_props(gpu_frame.get(), cpu_frame.get());
   STD_TORCH_CHECK(
@@ -950,7 +971,7 @@ UniqueAVFrame BetaCudaDeviceInterface::transfer_cpu_frame_to_gpu(
       "Failed to copy frame properties: ",
       get_ffmpeg_error_string_from_error_code(ret));
 
-  // We need to make sure the CUDA memory is freed properly. Since we allocated
+  // We need to make sure the HIP memory is freed properly. Since we allocated
   // it ourselves, FFmpeg doesn't know how to free it. We associate a `free`
   // callback via opaque_ref that will be called by av_frame_free().
   gpu_frame->opaque_ref = av_buffer_create(
@@ -1018,7 +1039,7 @@ void BetaCudaDeviceInterface::convert_av_frame_to_frame_output(
           gpu_frame->format == AV_PIX_FMT_P016LE,
       "Expected NV12 or P016LE format frame");
 
-  cudaStream_t nvdec_stream = get_current_cuda_stream(device_.index());
+  hipStream_t nvdec_stream = get_current_cuda_stream(device_.index());
 
   auto convert_frame = [&](std::optional<torch::stable::Tensor> pre_alloc)
       -> torch::stable::Tensor {
@@ -1048,7 +1069,7 @@ void BetaCudaDeviceInterface::convert_av_frame_to_frame_output(
     // preAllocatedOutputTensor has post-rotation dimensions, but the
     // conversion outputs pre-rotation dimensions, so we can't use it as the
     // conversion destination or validate it against the frame shape.
-    // Once we support native transforms on the NVDEC CUDA interface,
+    // Once we support native transforms on the NVDEC HIP interface,
     // rotation should be handled as part of the transform pipeline instead.
     frame_output.data = convert_frame(/*preAlloc=*/std::nullopt);
     apply_rotation(frame_output, pre_allocated_output_tensor);
@@ -1088,14 +1109,14 @@ void BetaCudaDeviceInterface::apply_rotation(
 OutputDtype BetaCudaDeviceInterface::get_pre_allocation_dtype(
     OutputDtype requested_dtype) const {
   if (requested_dtype == OutputDtype::FLOAT32 &&
-      surface_format_ == cudaVideoSurfaceFormat_NV12) {
+      surface_format_ == macVideoSurfaceFormat_NV12) {
     return OutputDtype::UINT8;
   }
   return requested_dtype;
 }
 
 std::string BetaCudaDeviceInterface::get_details() {
-  std::string details = "NVDEC CUDA Device Interface.";
+  std::string details = "NVDEC HIP Device Interface.";
   if (cpu_fallback_) {
     details += " Using CPU fallback.";
     if (!nvcuvid_available_) {

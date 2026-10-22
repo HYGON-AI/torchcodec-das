@@ -10,7 +10,7 @@
 #include <memory>
 #include <mutex>
 
-#include <cuda.h>
+#include <hip/hip_runtime.h>
 
 #include "NVCUVIDRuntimeLoader.h"
 #include "NVDECCacheConfig.h"
@@ -25,16 +25,16 @@ namespace facebook::torchcodec {
 // this NVDEC Cache involves a cache key (the decoder parameters).
 
 struct CUvideoDecoderDeleter {
-  void operator()(CUvideodecoder* decoder_ptr) const {
+  void operator()(MACvideodecoder* decoder_ptr) const {
     if (decoder_ptr && *decoder_ptr) {
-      cuvidDestroyDecoder(*decoder_ptr);
+      macvidDestroyDecoder(*decoder_ptr);
       delete decoder_ptr;
     }
   }
 };
 
 using UniqueCUvideodecoder =
-    std::unique_ptr<CUvideodecoder, CUvideoDecoderDeleter>;
+    std::unique_ptr<MACvideodecoder, CUvideoDecoderDeleter>;
 
 struct CacheEntry {
   UniqueCUvideodecoder decoder;
@@ -53,13 +53,13 @@ class NVDECCache {
 
   // Get decoder from cache - returns nullptr if none available.
   UniqueCUvideodecoder get_decoder(
-      CUVIDEOFORMAT* video_format,
-      cudaVideoSurfaceFormat surface_format);
+      MACVIDEOFORMAT* video_format,
+      macVideoSurfaceFormat surface_format);
 
   // Return decoder to cache using LRU eviction.
   void return_decoder(
-      CUVIDEOFORMAT* video_format,
-      cudaVideoSurfaceFormat surface_format,
+      MACVIDEOFORMAT* video_format,
+      macVideoSurfaceFormat surface_format,
       UniqueCUvideodecoder decoder);
 
   // Iterates all per-device cache instances and evicts LRU entries until each
@@ -73,19 +73,19 @@ class NVDECCache {
   // Cache key struct: a decoder can be reused and taken from the cache only if
   // all these parameters match.
   struct CacheKey {
-    cudaVideoCodec codec_type;
+    macVideoCodec codec_type;
     uint32_t width;
     uint32_t height;
-    cudaVideoChromaFormat chroma_format;
+    macVideoChromaFormat chroma_format;
     uint32_t bit_depth_luma_minus8;
     uint8_t num_decode_surfaces;
-    cudaVideoSurfaceFormat output_surface_format;
+    macVideoSurfaceFormat output_surface_format;
 
     CacheKey() = delete;
 
     explicit CacheKey(
-        CUVIDEOFORMAT* video_format,
-        cudaVideoSurfaceFormat surface_fmt) {
+        MACVIDEOFORMAT* video_format,
+        macVideoSurfaceFormat surface_fmt) {
       STD_TORCH_CHECK(video_format != nullptr, "videoFormat must not be null");
       codec_type = video_format->codec;
       width = video_format->coded_width;

@@ -26,152 +26,154 @@
  */
 
 /*****************************************************************************************************/
-//! \file cuviddec.h
-//! NVDECODE API provides video decoding interface to NVIDIA GPU devices.
+//! \file macviddec.h
+//! MACDECODE API provides video decoding interface to MAC HCU devices.
 //! This file contains constants, structure definitions and function prototypes
 //! used for decoding.
 /*****************************************************************************************************/
 
-#if !defined(__CUDA_VIDEO_H__)
-#define __CUDA_VIDEO_H__
+#if !defined(__MAC_VIDEO_H__)
+#define __MAC_VIDEO_H__
 
-#ifndef __cuda_cuda_h__
-#include <cuda.h>
-#endif // __cuda_cuda_h__
+#ifndef HIP_INCLUDE_HIP_HIP_RUNTIME_H
+#include <hip/hip_runtime.h>
+#endif // HIP_INCLUDE_HIP_HIP_RUNTIME_H
 
-#if defined(_WIN64) || defined(__LP64__) || defined(__x86_64) || \
-    defined(AMD64) || defined(_M_AMD64)
-#if (CUDA_VERSION >= 3020) && \
-    (!defined(CUDA_FORCE_API_VERSION) || (CUDA_FORCE_API_VERSION >= 3020))
-#define __CUVID_DEVPTR64
+#if defined(_WIN64) || defined(__LP64__) || defined(__x86_64) || defined(AMD64) || defined(_M_AMD64)
+#define __MACVID_DEVPTR64
 #endif
+
+#if defined(_WIN32) || defined(__CYGWIN__)
+#define MACAPI __stdcall
+#else
+#define MACAPI
 #endif
 
 #if defined(__cplusplus)
 extern "C" {
 #endif /* __cplusplus */
 
-typedef void* CUvideodecoder;
-typedef struct _CUcontextlock_st* CUvideoctxlock;
+typedef void *MACvideodecoder;
+typedef struct _MACcontextlock_st *MACvideoctxlock;
 
 /*********************************************************************************/
-//! \enum cudaVideoCodec
+//! \enum macVideoCodec
 //! Video codec enums
-//! These enums are used in CUVIDDECODECREATEINFO and CUVIDDECODECAPS structures
+//! These enums are used in MACVIDDECODECREATEINFO and MACVIDDECODECAPS structures
 /*********************************************************************************/
-typedef enum cudaVideoCodec_enum {
-  cudaVideoCodec_MPEG1 = 0, /**<  MPEG1             */
-  cudaVideoCodec_MPEG2, /**<  MPEG2             */
-  cudaVideoCodec_MPEG4, /**<  MPEG4             */
-  cudaVideoCodec_VC1, /**<  VC1               */
-  cudaVideoCodec_H264, /**<  H264              */
-  cudaVideoCodec_JPEG, /**<  JPEG              */
-  cudaVideoCodec_H264_SVC, /**<  H264-SVC          */
-  cudaVideoCodec_H264_MVC, /**<  H264-MVC          */
-  cudaVideoCodec_HEVC, /**<  HEVC              */
-  cudaVideoCodec_VP8, /**<  VP8               */
-  cudaVideoCodec_VP9, /**<  VP9               */
-  cudaVideoCodec_AV1, /**<  AV1               */
-  cudaVideoCodec_NumCodecs, /**<  Max codecs        */
+typedef enum macVideoCodec_enum {
+  macVideoCodec_MPEG1 = 0, /**<  MPEG1             */
+  macVideoCodec_MPEG2, /**<  MPEG2             */
+  macVideoCodec_MPEG4, /**<  MPEG4             */
+  macVideoCodec_VC1, /**<  VC1               */
+  macVideoCodec_H264, /**<  H264              */
+  macVideoCodec_JPEG, /**<  JPEG              */
+  macVideoCodec_H264_SVC, /**<  H264-SVC          */
+  macVideoCodec_H264_MVC, /**<  H264-MVC          */
+  macVideoCodec_HEVC, /**<  HEVC              */
+  macVideoCodec_VP8, /**<  VP8               */
+  macVideoCodec_VP9, /**<  VP9               */
+  macVideoCodec_AV1, /**<  AV1               */
+  macVideoCodec_NumCodecs, /**<  Max codecs        */
   // Uncompressed YUV
-  cudaVideoCodec_YUV420 =
+  macVideoCodec_YUV420 =
       (('I' << 24) | ('Y' << 16) | ('U' << 8) | ('V')), /**< Y,U,V (4:2:0) */
-  cudaVideoCodec_YV12 =
+  macVideoCodec_YV12 =
       (('Y' << 24) | ('V' << 16) | ('1' << 8) | ('2')), /**< Y,V,U (4:2:0) */
-  cudaVideoCodec_NV12 =
+  macVideoCodec_NV12 =
       (('N' << 24) | ('V' << 16) | ('1' << 8) | ('2')), /**< Y,UV  (4:2:0) */
-  cudaVideoCodec_YUYV =
+  macVideoCodec_YUYV =
       (('Y' << 24) | ('U' << 16) | ('Y' << 8) |
        ('V')), /**< YUYV/YUY2 (4:2:2)  */
-  cudaVideoCodec_UYVY =
+  macVideoCodec_UYVY =
       (('U' << 24) | ('Y' << 16) | ('V' << 8) | ('Y')) /**< UYVY (4:2:2) */
-} cudaVideoCodec;
+} macVideoCodec;
 
 /*********************************************************************************/
-//! \enum cudaVideoSurfaceFormat
+//! \enum macVideoSurfaceFormat
 //! Video surface format enums used for output format of decoded output
-//! These enums are used in CUVIDDECODECREATEINFO structure
+//! These enums are used in MACVIDDECODECREATEINFO structure
 /*********************************************************************************/
-typedef enum cudaVideoSurfaceFormat_enum {
-  cudaVideoSurfaceFormat_NV12 =
+typedef enum macVideoSurfaceFormat_enum {
+  macVideoSurfaceFormat_NV12 =
       0, /**< Semi-Planar YUV [Y plane followed by interleaved UV plane]     */
-  cudaVideoSurfaceFormat_P016 =
+  macVideoSurfaceFormat_P016 =
       1, /**< 16 bit Semi-Planar YUV [Y plane followed by interleaved UV plane].
               Can be used for 10 bit(6LSB bits 0), 12 bit (4LSB bits 0)      */
-  cudaVideoSurfaceFormat_YUV444 =
+  macVideoSurfaceFormat_YUV444 =
       2, /**< Planar YUV [Y plane followed by U and V planes]                */
-  cudaVideoSurfaceFormat_YUV444_16Bit =
+  macVideoSurfaceFormat_YUV444_16Bit =
       3, /**< 16 bit Planar YUV [Y plane followed by U and V planes].
               Can be used for 10 bit(6LSB bits 0), 12 bit (4LSB bits 0)      */
-} cudaVideoSurfaceFormat;
+} macVideoSurfaceFormat;
 
 /******************************************************************************************************************/
-//! \enum cudaVideoDeinterlaceMode
+//! \enum macVideoDeinterlaceMode
 //! Deinterlacing mode enums
-//! These enums are used in CUVIDDECODECREATEINFO structure
-//! Use cudaVideoDeinterlaceMode_Weave for progressive content and for content
-//! that doesn't need deinterlacing cudaVideoDeinterlaceMode_Adaptive needs more
+//! These enums are used in MACVIDDECODECREATEINFO structure
+//! Use macVideoDeinterlaceMode_Weave for progressive content and for content
+//! that doesn't need deinterlacing macVideoDeinterlaceMode_Adaptive needs more
 //! video memory than other DImodes
 /******************************************************************************************************************/
-typedef enum cudaVideoDeinterlaceMode_enum {
-  cudaVideoDeinterlaceMode_Weave =
+typedef enum macVideoDeinterlaceMode_enum {
+  macVideoDeinterlaceMode_Weave =
       0, /**< Weave both fields (no deinterlacing) */
-  cudaVideoDeinterlaceMode_Bob, /**< Drop one field                       */
-  cudaVideoDeinterlaceMode_Adaptive /**< Adaptive deinterlacing               */
-} cudaVideoDeinterlaceMode;
+  macVideoDeinterlaceMode_Bob, /**< Drop one field                       */
+  macVideoDeinterlaceMode_Adaptive /**< Adaptive deinterlacing               */
+} macVideoDeinterlaceMode;
 
 /**************************************************************************************************************/
-//! \enum cudaVideoChromaFormat
+//! \enum macVideoChromaFormat
 //! Chroma format enums
-//! These enums are used in CUVIDDECODECREATEINFO and CUVIDDECODECAPS structures
+//! These enums are used in MACVIDDECODECREATEINFO and MACVIDDECODECAPS structures
 /**************************************************************************************************************/
-typedef enum cudaVideoChromaFormat_enum {
-  cudaVideoChromaFormat_Monochrome = 0, /**< MonoChrome */
-  cudaVideoChromaFormat_420, /**< YUV 4:2:0  */
-  cudaVideoChromaFormat_422, /**< YUV 4:2:2  */
-  cudaVideoChromaFormat_444 /**< YUV 4:4:4  */
-} cudaVideoChromaFormat;
+typedef enum macVideoChromaFormat_enum {
+  macVideoChromaFormat_Monochrome = 0, /**< MonoChrome */
+  macVideoChromaFormat_420, /**< YUV 4:2:0  */
+  macVideoChromaFormat_422, /**< YUV 4:2:2  */
+  macVideoChromaFormat_444 /**< YUV 4:4:4  */
+} macVideoChromaFormat;
 
 /*************************************************************************************************************/
-//! \enum cudaVideoCreateFlags
+//! \enum macVideoCreateFlags
 //! Decoder flag enums to select preferred decode path
-//! cudaVideoCreate_Default and cudaVideoCreate_PreferCUVID are most optimized,
+//! macVideoCreate_Default and macVideoCreate_PreferMACVID are most optimized,
 //! use these whenever possible
 /*************************************************************************************************************/
-typedef enum cudaVideoCreateFlags_enum {
-  cudaVideoCreate_Default =
+typedef enum macVideoCreateFlags_enum {
+  macVideoCreate_Default =
       0x00, /**< Default operation mode: use dedicated video engines */
-  cudaVideoCreate_PreferCUDA = 0x01, /**< Use CUDA-based decoder (requires valid
+  macVideoCreate_PreferHIP = 0x01, /**< Use HIP-based decoder (requires valid
                                         vidLock object for multi-threading) */
-  cudaVideoCreate_PreferDXVA = 0x02, /**< Go through DXVA internally if possible
+  macVideoCreate_PreferDXVA = 0x02, /**< Go through DXVA internally if possible
                                         (requires D3D9 interop)             */
-  cudaVideoCreate_PreferCUVID =
+  macVideoCreate_PreferMACVID =
       0x04 /**< Use dedicated video engines directly */
-} cudaVideoCreateFlags;
+} macVideoCreateFlags;
 
 /*************************************************************************/
-//! \enum cuvidDecodeStatus
+//! \enum macvidDecodeStatus
 //! Decode status enums
-//! These enums are used in CUVIDGETDECODESTATUS structure
+//! These enums are used in MACVIDGETDECODESTATUS structure
 /*************************************************************************/
-typedef enum cuvidDecodeStatus_enum {
-  cuvidDecodeStatus_Invalid = 0, // Decode status is not valid
-  cuvidDecodeStatus_InProgress = 1, // Decode is in progress
-  cuvidDecodeStatus_Success = 2, // Decode is completed without any errors
+typedef enum macvidDecodeStatus_enum {
+  macvidDecodeStatus_Invalid = 0, // Decode status is not valid
+  macvidDecodeStatus_InProgress = 1, // Decode is in progress
+  macvidDecodeStatus_Success = 2, // Decode is completed without any errors
   // 3 to 7 enums are reserved for future use
-  cuvidDecodeStatus_Error =
+  macvidDecodeStatus_Error =
       8, // Decode is completed with an error (error is not concealed)
-  cuvidDecodeStatus_Error_Concealed =
+  macvidDecodeStatus_Error_Concealed =
       9, // Decode is completed with an error and error is concealed
-} cuvidDecodeStatus;
+} macvidDecodeStatus;
 
 /**************************************************************************************************************/
-//! \struct CUVIDDECODECAPS;
-//! This structure is used in cuvidGetDecoderCaps API
+//! \struct MACVIDDECODECAPS;
+//! This structure is used in macvidGetDecoderCaps API
 /**************************************************************************************************************/
-typedef struct _CUVIDDECODECAPS {
-  cudaVideoCodec eCodecType; /**< IN: cudaVideoCodec_XXX */
-  cudaVideoChromaFormat eChromaFormat; /**< IN: cudaVideoChromaFormat_XXX */
+typedef struct _MACVIDDECODECAPS {
+  macVideoCodec eCodecType; /**< IN: cudaVideoCodec_XXX */
+  macVideoChromaFormat eChromaFormat; /**< IN: cudaVideoChromaFormat_XXX */
   unsigned int nBitDepthMinus8; /**< IN: The Value "BitDepth minus 8" */
   unsigned int reserved1[3]; /**< Reserved for future use - set to zero */
 
@@ -180,7 +182,7 @@ typedef struct _CUVIDDECODECAPS {
   unsigned char
       nNumNVDECs; /**< OUT: Number of NVDECs that can support IN params */
   unsigned short nOutputFormatMask; /**< OUT: each bit represents corresponding
-                                       cudaVideoSurfaceFormat enum */
+                                       macVideoSurfaceFormat enum */
   unsigned int nMaxWidth; /**< OUT: Max supported coded width in pixels */
   unsigned int nMaxHeight; /**< OUT: Max supported coded height in pixels */
   unsigned int nMaxMBCount; /**< OUT: Max supported macroblock count
@@ -197,19 +199,20 @@ typedef struct _CUVIDDECODECAPS {
   unsigned char nCounterBitDepth; /**< OUT: histogram counter bit depth */
   unsigned short nMaxHistogramBins; /**< OUT: Max number of histogram bins */
   unsigned int reserved3[10]; /**< Reserved for future use - set to zero */
-} CUVIDDECODECAPS;
+} MACVIDDECODECAPS;
+
 
 /**************************************************************************************************************/
-//! \struct CUVIDDECODECREATEINFO
-//! This structure is used in cuvidCreateDecoder API
+//! \struct MACVIDDECODECREATEINFO
+//! This structure is used in macvidCreateDecoder API
 /**************************************************************************************************************/
-typedef struct _CUVIDDECODECREATEINFO {
+typedef struct _MACVIDDECODECREATEINFO {
   unsigned long ulWidth; /**< IN: Coded sequence width in pixels */
   unsigned long ulHeight; /**< IN: Coded sequence height in pixels */
   unsigned long ulNumDecodeSurfaces; /**< IN: Maximum number of internal decode
                                         surfaces */
-  cudaVideoCodec CodecType; /**< IN: cudaVideoCodec_XXX */
-  cudaVideoChromaFormat ChromaFormat; /**< IN: cudaVideoChromaFormat_XXX */
+  macVideoCodec CodecType; /**< IN: cudaVideoCodec_XXX */
+  macVideoChromaFormat ChromaFormat; /**< IN: cudaVideoChromaFormat_XXX */
   unsigned long ulCreationFlags; /**< IN: Decoder creation flags
                                     (cudaVideoCreateFlags_XXX) */
   unsigned long bitDepthMinus8; /**< IN: The value "BitDepth minus 8" */
@@ -238,8 +241,8 @@ typedef struct _CUVIDDECODECREATEINFO {
     short bottom;
   } display_area;
 
-  cudaVideoSurfaceFormat OutputFormat; /**< IN: cudaVideoSurfaceFormat_XXX */
-  cudaVideoDeinterlaceMode
+  macVideoSurfaceFormat OutputFormat; /**< IN: cudaVideoSurfaceFormat_XXX */
+  macVideoDeinterlaceMode
       DeinterlaceMode; /**< IN: cudaVideoDeinterlaceMode_XXX */
   unsigned long ulTargetWidth; /**< IN: Post-processed output width (Should be
                                   aligned to 2)           */
@@ -247,9 +250,9 @@ typedef struct _CUVIDDECODECREATEINFO {
                                    aligned to 2)          */
   unsigned long ulNumOutputSurfaces; /**< IN: Maximum number of output surfaces
                                         simultaneously mapped        */
-  CUvideoctxlock vidLock; /**< IN: If non-NULL, context lock used for
+  MACvideoctxlock vidLock; /**< IN: If non-NULL, context lock used for
                              synchronizing ownership of the cuda context. Needed
-                             for cudaVideoCreate_PreferCUDA decode     */
+                             for macVideoCreate_PreferHIP decode     */
 
   /**
    * IN: target rectangle in the output frame (for aspect ratio conversion)
@@ -266,14 +269,14 @@ typedef struct _CUVIDDECODECREATEINFO {
   unsigned long
       enableHistogram; /**< IN: enable histogram output, if supported */
   unsigned long Reserved2[4]; /**< Reserved for future use - set to zero */
-} CUVIDDECODECREATEINFO;
+} MACVIDDECODECREATEINFO;
 
 /*********************************************************/
-//! \struct CUVIDH264DPBENTRY
+//! \struct MACVIDH264DPBENTRY
 //! H.264 DPB entry
-//! This structure is used in CUVIDH264PICPARAMS structure
+//! This structure is used in MACVIDH264PICPARAMS structure
 /*********************************************************/
-typedef struct _CUVIDH264DPBENTRY {
+typedef struct _MACVIDH264DPBENTRY {
   int PicIdx; /**< picture index of reference frame */
   int FrameIdx; /**< frame_num(short-term) or LongTermFrameIdx(long-term) */
   int is_long_term; /**< 0=short term reference, 1=long term reference */
@@ -282,14 +285,15 @@ typedef struct _CUVIDH264DPBENTRY {
   int used_for_reference; /**< 0=unused, 1=top_field, 2=bottom_field,
                              3=both_fields                    */
   int FieldOrderCnt[2]; /**< field order count of top and bottom fields */
-} CUVIDH264DPBENTRY;
+} MACVIDH264DPBENTRY;
+
 
 /************************************************************/
-//! \struct CUVIDH264MVCEXT
+//! \struct MACVIDH264MVCEXT
 //! H.264 MVC picture parameters ext
-//! This structure is used in CUVIDH264PICPARAMS structure
+//! This structure is used in MACVIDH264PICPARAMS structure
 /************************************************************/
-typedef struct _CUVIDH264MVCEXT {
+typedef struct _MACVIDH264MVCEXT {
   int num_views_minus1; /**< Max number of coded views minus 1 in video : Range
                            - 0 to 1023              */
   int view_id; /**< view identifier */
@@ -304,14 +308,15 @@ typedef struct _CUVIDH264MVCEXT {
                               inter-view prediction in RefPicList0 */
   int InterViewRefsL1[16]; /**< view id of the i-th view component for
                               inter-view prediction in RefPicList1 */
-} CUVIDH264MVCEXT;
+} MACVIDH264MVCEXT;
+
 
 /*********************************************************/
-//! \struct CUVIDH264SVCEXT
+//! \struct MACVIDH264SVCEXT
 //! H.264 SVC picture parameters ext
-//! This structure is used in CUVIDH264PICPARAMS structure
+//! This structure is used in MACVIDH264PICPARAMS structure
 /*********************************************************/
-typedef struct _CUVIDH264SVCEXT {
+typedef struct _MACVIDH264SVCEXT {
   unsigned char profile_idc;
   unsigned char level_idc;
   unsigned char DQId;
@@ -341,18 +346,18 @@ typedef struct _CUVIDH264SVCEXT {
   short scaled_ref_layer_right_offset;
   short scaled_ref_layer_bottom_offset;
   unsigned short Reserved16Bits;
-  struct _CUVIDPICPARAMS*
+  struct _MACVIDPICPARAMS*
       pNextLayer; /**< Points to the picparams for the next layer to be decoded.
                        Linked list ends at the target layer. */
   int bRefBaseLayer; /**< whether to store ref base pic */
-} CUVIDH264SVCEXT;
+} MACVIDH264SVCEXT;
 
 /******************************************************/
-//! \struct CUVIDH264PICPARAMS
+//! \struct MACVIDH264PICPARAMS
 //! H.264 picture parameters
-//! This structure is used in CUVIDPICPARAMS structure
+//! This structure is used in MACVIDPICPARAMS structure
 /******************************************************/
-typedef struct _CUVIDH264PICPARAMS {
+typedef struct _MACVIDH264PICPARAMS {
   // SPS
   int log2_max_frame_num_minus4;
   int pic_order_cnt_type;
@@ -384,7 +389,7 @@ typedef struct _CUVIDH264PICPARAMS {
   int frame_num;
   int CurrFieldOrderCnt[2];
   // DPB
-  CUVIDH264DPBENTRY dpb[16]; // List of reference frames within the DPB
+  MACVIDH264DPBENTRY dpb[16]; // List of reference frames within the DPB
   // Quantization Matrices (raster-order)
   unsigned char WeightScale4x4[6][16];
   unsigned char WeightScale8x8[2][64];
@@ -404,17 +409,17 @@ typedef struct _CUVIDH264PICPARAMS {
 
   // SVC/MVC
   union {
-    CUVIDH264MVCEXT mvcext;
-    CUVIDH264SVCEXT svcext;
+    MACVIDH264MVCEXT mvcext;
+    MACVIDH264SVCEXT svcext;
   };
-} CUVIDH264PICPARAMS;
+} MACVIDH264PICPARAMS;
 
 /********************************************************/
-//! \struct CUVIDMPEG2PICPARAMS
+//! \struct MACVIDMPEG2PICPARAMS
 //! MPEG-2 picture parameters
-//! This structure is used in CUVIDPICPARAMS structure
+//! This structure is used in MACVIDPICPARAMS structure
 /********************************************************/
-typedef struct _CUVIDMPEG2PICPARAMS {
+typedef struct _MACVIDMPEG2PICPARAMS {
   int ForwardRefIdx; // Picture index of forward reference (P/B-frames)
   int BackwardRefIdx; // Picture index of backward reference (B-frames)
   int picture_coding_type;
@@ -431,7 +436,8 @@ typedef struct _CUVIDMPEG2PICPARAMS {
   // Quantization matrices (raster order)
   unsigned char QuantMatrixIntra[64];
   unsigned char QuantMatrixInter[64];
-} CUVIDMPEG2PICPARAMS;
+} MACVIDMPEG2PICPARAMS;
+
 
 // MPEG-4 has VOP types instead of Picture types
 #define I_VOP 0
@@ -440,11 +446,11 @@ typedef struct _CUVIDMPEG2PICPARAMS {
 #define S_VOP 3
 
 /*******************************************************/
-//! \struct CUVIDMPEG4PICPARAMS
+//! \struct MACVIDMPEG4PICPARAMS
 //! MPEG-4 picture parameters
-//! This structure is used in CUVIDPICPARAMS structure
+//! This structure is used in MACVIDPICPARAMS structure
 /*******************************************************/
-typedef struct _CUVIDMPEG4PICPARAMS {
+typedef struct _MACVIDMPEG4PICPARAMS {
   int ForwardRefIdx; // Picture index of forward reference (P/B-frames)
   int BackwardRefIdx; // Picture index of backward reference (B-frames)
   // VOL
@@ -471,14 +477,14 @@ typedef struct _CUVIDMPEG4PICPARAMS {
   unsigned char QuantMatrixIntra[64];
   unsigned char QuantMatrixInter[64];
   int gmc_enabled;
-} CUVIDMPEG4PICPARAMS;
+} MACVIDMPEG4PICPARAMS;
 
 /********************************************************/
-//! \struct CUVIDVC1PICPARAMS
+//! \struct MACVIDVC1PICPARAMS
 //! VC1 picture parameters
-//! This structure is used in CUVIDPICPARAMS structure
+//! This structure is used in MACVIDPICPARAMS structure
 /********************************************************/
-typedef struct _CUVIDVC1PICPARAMS {
+typedef struct _MACVIDVC1PICPARAMS {
   int ForwardRefIdx; /**< Picture index of forward reference (P/B-frames) */
   int BackwardRefIdx; /**< Picture index of backward reference (B-frames)  */
   int FrameWidth; /**< Actual frame width                              */
@@ -515,23 +521,42 @@ typedef struct _CUVIDVC1PICPARAMS {
   int range_mapuv_flag;
   int range_mapuv;
   int rangeredfrm; // range reduction state
-} CUVIDVC1PICPARAMS;
+} MACVIDVC1PICPARAMS;
 
 /***********************************************************/
-//! \struct CUVIDJPEGPICPARAMS
+//! \struct MACVIDJPEGPICPARAMS
 //! JPEG picture parameters
-//! This structure is used in CUVIDPICPARAMS structure
+//! This structure is used in MACVIDPICPARAMS structure
 /***********************************************************/
-typedef struct _CUVIDJPEGPICPARAMS {
-  int Reserved;
-} CUVIDJPEGPICPARAMS;
+typedef struct _MACVIDJPEGPICPARAMS
+{
+    unsigned char numComponents;
+    unsigned char bitDepth;
+    unsigned char quantizationTableSelector[4];
+    unsigned int scanOffset[4];
+    unsigned int scanSize[4];
+
+    unsigned short restartInterval;
+    unsigned char componentIdentifier[4];
+
+    unsigned char hasQMatrix;
+    unsigned char hasHuffman;
+    unsigned short quantvals[4][64];
+
+    unsigned char bits_ac[4][16];
+    unsigned char table_ac[4][256]; // there can only be max of 162 ac symbols
+
+    unsigned char bits_dc[4][16];
+    unsigned char table_dc[4][256];  // there can only be max of 12 dc symbols
+} MACVIDJPEGPICPARAMS;
+
 
 /*******************************************************/
-//! \struct CUVIDHEVCPICPARAMS
+//! \struct MACVIDHEVCPICPARAMS
 //! HEVC picture parameters
-//! This structure is used in CUVIDPICPARAMS structure
+//! This structure is used in MACVIDPICPARAMS structure
 /*******************************************************/
-typedef struct _CUVIDHEVCPICPARAMS {
+typedef struct _MACVIDHEVCPICPARAMS {
   // sps
   int pic_width_in_luma_samples;
   int pic_height_in_luma_samples;
@@ -665,14 +690,14 @@ typedef struct _CUVIDHEVCPICPARAMS {
   unsigned char ScalingList32x32[2][64]; // [matrixId][i]
   unsigned char ScalingListDCCoeff16x16[6]; // [matrixId]
   unsigned char ScalingListDCCoeff32x32[2]; // [matrixId]
-} CUVIDHEVCPICPARAMS;
+} MACVIDHEVCPICPARAMS;
 
 /***********************************************************/
-//! \struct CUVIDVP8PICPARAMS
+//! \struct MACVIDVP8PICPARAMS
 //! VP8 picture parameters
-//! This structure is used in CUVIDPICPARAMS structure
+//! This structure is used in MACVIDPICPARAMS structure
 /***********************************************************/
-typedef struct _CUVIDVP8PICPARAMS {
+typedef struct _MACVIDVP8PICPARAMS {
   int width;
   int height;
   unsigned int first_partition_size;
@@ -697,14 +722,14 @@ typedef struct _CUVIDVP8PICPARAMS {
 
   unsigned char Reserved1[4];
   unsigned int Reserved2[3];
-} CUVIDVP8PICPARAMS;
+} MACVIDVP8PICPARAMS;
 
 /***********************************************************/
-//! \struct CUVIDVP9PICPARAMS
+//! \struct MACVIDVP9PICPARAMS
 //! VP9 picture parameters
-//! This structure is used in CUVIDPICPARAMS structure
+//! This structure is used in MACVIDPICPARAMS structure
 /***********************************************************/
-typedef struct _CUVIDVP9PICPARAMS {
+typedef struct _MACVIDVP9PICPARAMS {
   unsigned int width;
   unsigned int height;
 
@@ -766,14 +791,14 @@ typedef struct _CUVIDVP9PICPARAMS {
   unsigned int offsetToDctParts;
   unsigned int reserved128Bits[4];
 
-} CUVIDVP9PICPARAMS;
+} MACVIDVP9PICPARAMS;
 
 /***********************************************************/
-//! \struct CUVIDAV1PICPARAMS
+//! \struct MACVIDAV1PICPARAMS
 //! AV1 picture parameters
-//! This structure is used in CUVIDPICPARAMS structure
+//! This structure is used in MACVIDPICPARAMS structure
 /***********************************************************/
-typedef struct _CUVIDAV1PICPARAMS {
+typedef struct _MACVIDAV1PICPARAMS {
   unsigned int
       width; // coded width, if superres enabled then it is upscaled width
   unsigned int height; // coded height
@@ -1027,15 +1052,112 @@ typedef struct _CUVIDAV1PICPARAMS {
   short cr_offset;
 
   int reserved[7]; // reserved bits; must be set to 0
-} CUVIDAV1PICPARAMS;
+} MACVIDAV1PICPARAMS;
+
+/***********************************************************/
+//! \struct MACVIDAVS2PICPARAMS
+//! AVS2 picture parameters
+//! This structure is used in MACVIDPICPARAMS structure
+/***********************************************************/
+typedef struct _MACVIDAVS2PICPARAMS
+{
+    // sequence header
+    int profile_id;
+    int level_id;
+    unsigned int progressive_sequence;
+    unsigned int is_field_sequence;
+    int horizontal_size;
+    int vertical_size;
+    int chroma_format;
+    int output_bit_depth;
+    int sample_bit_depth;
+    int aspect_ratio_information;
+    int frame_rate_code;
+    int bit_rate_lower;
+    int bit_rate_upper;
+    unsigned int low_delay;
+    unsigned int temporal_id_exist_flag;
+    int lcu_size_in_bit;
+    unsigned int weight_quant_enable_flag;
+    unsigned int load_seq_weight_quant_data_flag;
+    unsigned int background_picture_enable;
+    unsigned int b_dmh_enabled;
+    unsigned int b_mhpskip_enabled;
+    unsigned int dhp_enabled;
+    unsigned int wsm_enabled;
+    unsigned int inter_amp_enable;
+    unsigned int useNSQT;
+    unsigned int useSDIP;
+    unsigned int b_secT_enabled;
+    unsigned int sao_enable;
+    unsigned int alf_enable;
+    unsigned int b_pmvr_enabled;
+    unsigned int bcbr_enable;
+    int picture_reorder_delay;
+    unsigned int cross_slice_loop_filter;
+    short seq_wq_matrix[2][64];
+
+    // picture header
+    int type;
+    int typeb;
+    unsigned int time_code_flag;
+    int time_code;
+    unsigned int background_picture_flag;
+    unsigned int background_picture_output_flag;
+    unsigned int background_pred_flag;
+    unsigned int background_reference_enable;
+    int coding_order;
+    int temporal_id;
+    int displaydelay;
+    unsigned int progressive_frame;
+    unsigned int picture_structure;
+    unsigned int top_field_first;
+    unsigned int repeat_first_field;
+    unsigned int is_top_field;
+    unsigned int fixed_picture_qp;
+    int picture_qp;
+    unsigned int random_access_decodable_flag;
+    unsigned int loop_filter_disable;
+    int alpha_c_offset;
+    int beta_offset;
+    int chroma_quant_param_delta_u;
+    int chroma_quant_param_delta_v;
+    unsigned int pic_weight_quant_enable_flag;
+    int pic_weight_quant_data_index;
+    unsigned int mb_adapt_wq_disable;
+    int weighting_quant_param;
+    int weighting_quant_model;
+    int quant_param_undetail[6];
+    int quant_param_detail[6];
+    int wq_matrix[2][64];
+
+    // alf
+    int alf_flag[3];
+    int alf_y_filters;
+    unsigned int alf_table[8];
+    unsigned int alf_coeff_y[16][16];
+    unsigned int alf_coeff_u[16];
+    unsigned int alf_coeff_v[16];
+
+    // reference management
+    int poc;
+    int qp_offset;
+    int num_of_ref;
+    int referd_by_others;
+    int ref_pic[7];
+    int predict;
+    int deltaRPS;
+    int num_to_remove;
+    int remove_pic[7];
+} MACVIDAVS2PICPARAMS;
 
 /******************************************************************************************/
-//! \struct CUVIDPICPARAMS
+//! \struct MACVIDPICPARAMS
 //! Picture parameters for decoding
-//! This structure is used in cuvidDecodePicture API
-//! IN  for cuvidDecodePicture
+//! This structure is used in macvidDecodePicture API
+//! IN  for macvidDecodePicture
 /******************************************************************************************/
-typedef struct _CUVIDPICPARAMS {
+typedef struct _MACVIDPICPARAMS {
   int PicWidthInMbs; /**< IN: Coded frame size in macroblocks */
   int FrameHeightInMbs; /**< IN: Coded frame height in macroblocks */
   int CurrPicIdx; /**< IN: Output index of the current picture */
@@ -1058,25 +1180,26 @@ typedef struct _CUVIDPICPARAMS {
 
   // IN: Codec-specific data
   union {
-    CUVIDMPEG2PICPARAMS mpeg2; /**< Also used for MPEG-1 */
-    CUVIDH264PICPARAMS h264;
-    CUVIDVC1PICPARAMS vc1;
-    CUVIDMPEG4PICPARAMS mpeg4;
-    CUVIDJPEGPICPARAMS jpeg;
-    CUVIDHEVCPICPARAMS hevc;
-    CUVIDVP8PICPARAMS vp8;
-    CUVIDVP9PICPARAMS vp9;
-    CUVIDAV1PICPARAMS av1;
+    MACVIDMPEG2PICPARAMS mpeg2; /**< Also used for MPEG-1 */
+    MACVIDH264PICPARAMS h264;
+    MACVIDVC1PICPARAMS vc1;
+    MACVIDMPEG4PICPARAMS mpeg4;
+    MACVIDJPEGPICPARAMS jpeg;
+    MACVIDHEVCPICPARAMS hevc;
+    MACVIDVP8PICPARAMS vp8;
+    MACVIDVP9PICPARAMS vp9;
+    MACVIDAV1PICPARAMS av1;
     unsigned int CodecReserved[1024];
   } CodecSpecific;
-} CUVIDPICPARAMS;
+} MACVIDPICPARAMS;
+
 
 /******************************************************/
-//! \struct CUVIDPROCPARAMS
+//! \struct MACVIDPROCPARAMS
 //! Picture parameters for postprocessing
-//! This structure is used in cuvidMapVideoFrame API
+//! This structure is used in macvidMapVideoFrame API
 /******************************************************/
-typedef struct _CUVIDPROCPARAMS {
+typedef struct _MACVIDPROCPARAMS {
   int progressive_frame; /**< IN: Input is progressive (deinterlace_mode will be
                             ignored)                */
   int second_field; /**< IN: Output the second field (ignored if deinterlace
@@ -1089,44 +1212,45 @@ typedef struct _CUVIDPROCPARAMS {
   unsigned int reserved_flags; /**< Reserved for future use (set to zero) */
   unsigned int reserved_zero; /**< Reserved (set to zero) */
   unsigned long long
-      raw_input_dptr; /**< IN: Input CUdeviceptr for raw YUV extensions */
+      raw_input_dptr; /**< IN: Input hipDeviceptr_t for raw YUV extensions */
   unsigned int raw_input_pitch; /**< IN: pitch in bytes of raw YUV input (should
                                    be aligned appropriately)      */
   unsigned int
-      raw_input_format; /**< IN: Input YUV format (cudaVideoCodec_enum) */
+      raw_input_format; /**< IN: Input YUV format (macVideoCodec_enum) */
   unsigned long long
-      raw_output_dptr; /**< IN: Output CUdeviceptr for raw YUV extensions */
+      raw_output_dptr; /**< IN: Output hipDeviceptr_t for raw YUV extensions */
   unsigned int raw_output_pitch; /**< IN: pitch in bytes of raw YUV output
                                     (should be aligned appropriately)     */
   unsigned int Reserved1; /**< Reserved for future use (set to zero) */
-  CUstream output_stream; /**< IN: stream object used by cuvidMapVideoFrame */
+  hipStream_t output_stream; /**< IN: stream object used by macvidMapVideoFrame */
   unsigned int Reserved[46]; /**< Reserved for future use (set to zero) */
   unsigned long long*
-      histogram_dptr; /**< OUT: Output CUdeviceptr for histogram extensions */
+      histogram_dptr; /**< OUT: Output hipDeviceptr_t for histogram extensions */
   void* Reserved2[1]; /**< Reserved for future use (set to zero) */
-} CUVIDPROCPARAMS;
+} MACVIDPROCPARAMS;
+
 
 /*********************************************************************************************************/
-//! \struct CUVIDGETDECODESTATUS
+//! \struct MACVIDGETDECODESTATUS
 //! Struct for reporting decode status.
-//! This structure is used in cuvidGetDecodeStatus API.
+//! This structure is used in macvidGetDecodeStatus API.
 /*********************************************************************************************************/
-typedef struct _CUVIDGETDECODESTATUS {
-  cuvidDecodeStatus decodeStatus;
+typedef struct _MACVIDGETDECODESTATUS {
+  macvidDecodeStatus decodeStatus;
   unsigned int reserved[31];
   void* pReserved[8];
-} CUVIDGETDECODESTATUS;
+} MACVIDGETDECODESTATUS;
 
 /****************************************************/
-//! \struct CUVIDRECONFIGUREDECODERINFO
+//! \struct MACVIDRECONFIGUREDECODERINFO
 //! Struct for decoder reset
-//! This structure is used in cuvidReconfigureDecoder() API
+//! This structure is used in macvidReconfigureDecoder() API
 /****************************************************/
-typedef struct _CUVIDRECONFIGUREDECODERINFO {
+typedef struct _MACVIDRECONFIGUREDECODERINFO {
   unsigned int ulWidth; /**< IN: Coded sequence width in pixels, MUST be < =
-                           ulMaxWidth defined at CUVIDDECODECREATEINFO  */
+                           ulMaxWidth defined at MACVIDDECODECREATEINFO  */
   unsigned int ulHeight; /**< IN: Coded sequence height in pixels, MUST be < =
-                            ulMaxHeight defined at CUVIDDECODECREATEINFO  */
+                            ulMaxHeight defined at MACVIDDECODECREATEINFO  */
   unsigned int ulTargetWidth; /**< IN: Post processed output width */
   unsigned int ulTargetHeight; /**< IN: Post Processed output height */
   unsigned int ulNumDecodeSurfaces; /**< IN: Maximum number of internal decode
@@ -1154,7 +1278,7 @@ typedef struct _CUVIDRECONFIGUREDECODERINFO {
   } target_rect;
 
   unsigned int reserved2[11]; /**< Reserved for future use. Set to Zero */
-} CUVIDRECONFIGUREDECODERINFO;
+} MACVIDRECONFIGUREDECODERINFO;
 
 /***********************************************************************************************************/
 //! VIDEO_DECODER
@@ -1164,17 +1288,17 @@ typedef struct _CUVIDRECONFIGUREDECODERINFO {
 //! decode engines are always busy.
 //!
 //! Overall data flow:
-//!  - cuvidGetDecoderCaps(...)
-//!  - cuvidCreateDecoder(...)
+//!  - macvidGetDecoderCaps(...)
+//!  - macvidCreateDecoder(...)
 //!  - For each picture:
-//!    + cuvidDecodePicture(N)
-//!    + cuvidMapVideoFrame(N-4)
+//!    + macvidDecodePicture(N)
+//!    + macvidMapVideoFrame(N-4)
 //!    + do some processing in cuda
-//!    + cuvidUnmapVideoFrame(N-4)
-//!    + cuvidDecodePicture(N+1)
-//!    + cuvidMapVideoFrame(N-3)
+//!    + macvidUnmapVideoFrame(N-4)
+//!    + macvidDecodePicture(N+1)
+//!    + macvidMapVideoFrame(N-3)
 //!    + ...
-//!  - cuvidDestroyDecoder(...)
+//!  - macvidDestroyDecoder(...)
 //!
 //! NOTE:
 //! - When the cuda context is created from a D3D device, the D3D device must
@@ -1182,173 +1306,176 @@ typedef struct _CUVIDRECONFIGUREDECODERINFO {
 //!   with the D3DCREATE_MULTITHREADED flag.
 //! - There is a limit to how many pictures can be mapped simultaneously
 //! (ulNumOutputSurfaces)
-//! - cuvidDecodePicture may block the calling thread if there are too many
+//! - macvidDecodePicture may block the calling thread if there are too many
 //! pictures pending
 //!   in the decode queue
 /***********************************************************************************************************/
 
 /**********************************************************************************************************************/
-//! \fn CUresult CUDAAPI cuvidGetDecoderCaps(CUVIDDECODECAPS *pdc)
+//! \fn hipError_t MACAPI macvidGetDecoderCaps(MACVIDDECODECAPS *pdc)
 //! Queries decode capabilities of NVDEC-HW based on CodecType, ChromaFormat and
 //! BitDepthMinus8 parameters.
 //! 1. Application fills IN parameters CodecType, ChromaFormat and
-//! BitDepthMinus8 of CUVIDDECODECAPS structure
-//! 2. On calling cuvidGetDecoderCaps, driver fills OUT parameters if the IN
+//! BitDepthMinus8 of MACVIDDECODECAPS structure
+//! 2. On calling macvidGetDecoderCaps, driver fills OUT parameters if the IN
 //! parameters are supported
 //!    If IN parameters passed to the driver are not supported by NVDEC-HW, then
 //!    all OUT params are set to 0.
 //! E.g. on Geforce GTX 960:
-//!   App fills - eCodecType = cudaVideoCodec_H264; eChromaFormat =
-//!   cudaVideoChromaFormat_420; nBitDepthMinus8 = 0; Given IN parameters are
+//!   App fills - eCodecType = macVideoCodec_H264; eChromaFormat =
+//!   macVideoChromaFormat_420; nBitDepthMinus8 = 0; Given IN parameters are
 //!   supported, hence driver fills: bIsSupported = 1; nMinWidth   = 48;
 //!   nMinHeight  = 16; nMaxWidth = 4096; nMaxHeight = 4096; nMaxMBCount =
 //!   65536;
 //! CodedWidth*CodedHeight/256 must be less than or equal to nMaxMBCount
 /**********************************************************************************************************************/
-extern CUresult CUDAAPI cuvidGetDecoderCaps(CUVIDDECODECAPS* pdc);
+extern hipError_t MACAPI macvidGetDecoderCaps(MACVIDDECODECAPS* pdc);
 
 /*****************************************************************************************************/
-//! \fn CUresult CUDAAPI cuvidCreateDecoder(CUvideodecoder *phDecoder,
-//! CUVIDDECODECREATEINFO *pdci) Create the decoder object based on pdci. A
+//! \fn hipError_t MACAPI macvidCreateDecoder(MACvideodecoder *phDecoder,
+//! MACVIDDECODECREATEINFO *pdci) Create the decoder object based on pdci. A
 //! handle to the created decoder is returned
 /*****************************************************************************************************/
-extern CUresult CUDAAPI
-cuvidCreateDecoder(CUvideodecoder* phDecoder, CUVIDDECODECREATEINFO* pdci);
+extern hipError_t MACAPI
+macvidCreateDecoder(MACvideodecoder* phDecoder, MACVIDDECODECREATEINFO* pdci);
 
 /*****************************************************************************************************/
-//! \fn CUresult CUDAAPI cuvidDestroyDecoder(CUvideodecoder hDecoder)
+//! \fn hipError_t MACAPI macvidDestroyDecoder(MACvideodecoder hDecoder)
 //! Destroy the decoder object
 /*****************************************************************************************************/
-extern CUresult CUDAAPI cuvidDestroyDecoder(CUvideodecoder hDecoder);
+extern hipError_t MACAPI macvidDestroyDecoder(MACvideodecoder hDecoder);
 
 /*****************************************************************************************************/
-//! \fn CUresult CUDAAPI cuvidDecodePicture(CUvideodecoder hDecoder,
-//! CUVIDPICPARAMS *pPicParams) Decode a single picture (field or frame) Kicks
-//! off HW decoding
+//! \fn hipError_t MACAPI macvidDecodePicture(MACvideodecoder hDecoder, MACVIDPICPARAMS *pPicParams)
+//! Decode a single picture (field or frame)
+//! Kicks off HW decoding
 /*****************************************************************************************************/
-extern CUresult CUDAAPI
-cuvidDecodePicture(CUvideodecoder hDecoder, CUVIDPICPARAMS* pPicParams);
+extern hipError_t MACAPI
+macvidDecodePicture(MACvideodecoder hDecoder, MACVIDPICPARAMS* pPicParams);
 
 /************************************************************************************************************/
-//! \fn CUresult CUDAAPI cuvidGetDecodeStatus(CUvideodecoder hDecoder, int
+//! \fn hipError_t MACAPI macvidGetDecodeStatus(MACvideodecoder hDecoder, int
 //! nPicIdx); Get the decode status for frame corresponding to nPicIdx API is
 //! supported for Maxwell and above generation GPUs. API is currently supported
-//! for HEVC, H264 and JPEG codecs. API returns CUDA_ERROR_NOT_SUPPORTED error
+//! for HEVC, H264 and JPEG codecs. API returns hipErrorNotSupported error
 //! code for unsupported GPU or codec.
 /************************************************************************************************************/
-extern CUresult CUDAAPI cuvidGetDecodeStatus(
-    CUvideodecoder hDecoder,
+extern hipError_t MACAPI macvidGetDecodeStatus(
+    MACvideodecoder hDecoder,
     int nPicIdx,
-    CUVIDGETDECODESTATUS* pDecodeStatus);
+    MACVIDGETDECODESTATUS* pDecodeStatus);
 
 /*********************************************************************************************************/
-//! \fn CUresult CUDAAPI cuvidReconfigureDecoder(CUvideodecoder hDecoder,
-//! CUVIDRECONFIGUREDECODERINFO *pDecReconfigParams) Used to reuse single
+//! \fn hipError_t MACAPI macvidReconfigureDecoder(MACvideodecoder hDecoder,
+//! MACVIDRECONFIGUREDECODERINFO *pDecReconfigParams) Used to reuse single
 //! decoder for multiple clips. Currently supports resolution change, resize
 //! params, display area params, target area params change for same codec. Must
-//! be called during CUVIDPARSERPARAMS::pfnSequenceCallback
+//! be called during MACVIDPARSERPARAMS::pfnSequenceCallback
 /*********************************************************************************************************/
-extern CUresult CUDAAPI cuvidReconfigureDecoder(
-    CUvideodecoder hDecoder,
-    CUVIDRECONFIGUREDECODERINFO* pDecReconfigParams);
+extern hipError_t MACAPI macvidReconfigureDecoder(
+    MACvideodecoder hDecoder,
+    MACVIDRECONFIGUREDECODERINFO* pDecReconfigParams);
 
-#if !defined(__CUVID_DEVPTR64) || defined(__CUVID_INTERNAL)
+#if !defined(__MACVID_DEVPTR64) || defined(__MACVID_INTERNAL)
 /************************************************************************************************************************/
-//! \fn CUresult CUDAAPI cuvidMapVideoFrame(CUvideodecoder hDecoder, int
+//! \fn hipError_t MACAPI macvidMapVideoFrame(MACvideodecoder hDecoder, int
 //! nPicIdx, unsigned int *pDevPtr,
 //!                                         unsigned int *pPitch,
-//!                                         CUVIDPROCPARAMS *pVPP);
+//!                                         MACVIDPROCPARAMS *pVPP);
 //! Post-process and map video frame corresponding to nPicIdx for use in cuda.
 //! Returns cuda device pointer and associated pitch of the video frame
+
 /************************************************************************************************************************/
-extern CUresult CUDAAPI cuvidMapVideoFrame(
-    CUvideodecoder hDecoder,
+extern hipError_t MACAPI macvidMapVideoFrame(
+    MACvideodecoder hDecoder,
     int nPicIdx,
     unsigned int* pDevPtr,
     unsigned int* pPitch,
-    CUVIDPROCPARAMS* pVPP);
+    MACVIDPROCPARAMS* pVPP);
 
 /*****************************************************************************************************/
-//! \fn CUresult CUDAAPI cuvidUnmapVideoFrame(CUvideodecoder hDecoder, unsigned
-//! int DevPtr) Unmap a previously mapped video frame
+//! \fn hipError_t MACAPI macvidUnmapVideoFrame(MACvideodecoder hDecoder, unsigned int DevPtr)
+//! Unmap a previously mapped video frame
 /*****************************************************************************************************/
-extern CUresult CUDAAPI
-cuvidUnmapVideoFrame(CUvideodecoder hDecoder, unsigned int DevPtr);
+extern hipError_t MACAPI
+macvidUnmapVideoFrame(MACvideodecoder hDecoder, unsigned int DevPtr);
 #endif
 
 /****************************************************************************************************************************/
-//! \fn CUresult CUDAAPI cuvidMapVideoFrame64(CUvideodecoder hDecoder, int
+//! \fn hipError_t MACAPI macvidMapVideoFrame64(MACvideodecoder hDecoder, int
 //! nPicIdx, unsigned long long *pDevPtr,
 //!                                           unsigned int * pPitch,
-//!                                           CUVIDPROCPARAMS *pVPP);
+//!                                           MACVIDPROCPARAMS *pVPP);
 //! Post-process and map video frame corresponding to nPicIdx for use in cuda.
 //! Returns cuda device pointer and associated pitch of the video frame
 /****************************************************************************************************************************/
-extern CUresult CUDAAPI cuvidMapVideoFrame64(
-    CUvideodecoder hDecoder,
+extern hipError_t MACAPI macvidMapVideoFrame64(
+    MACvideodecoder hDecoder,
     int nPicIdx,
     unsigned long long* pDevPtr,
     unsigned int* pPitch,
-    CUVIDPROCPARAMS* pVPP);
+    MACVIDPROCPARAMS* pVPP);
 
 /**************************************************************************************************/
-//! \fn CUresult CUDAAPI cuvidUnmapVideoFrame64(CUvideodecoder hDecoder,
+//! \fn hipError_t MACAPI macvidUnmapVideoFrame64(MACvideodecoder hDecoder,
 //! unsigned long long DevPtr); Unmap a previously mapped video frame
 /**************************************************************************************************/
-extern CUresult CUDAAPI
-cuvidUnmapVideoFrame64(CUvideodecoder hDecoder, unsigned long long DevPtr);
+extern hipError_t MACAPI
+macvidUnmapVideoFrame64(MACvideodecoder hDecoder, unsigned long long DevPtr);
 
-#if defined(__CUVID_DEVPTR64) && !defined(__CUVID_INTERNAL)
-#define cuvidMapVideoFrame cuvidMapVideoFrame64
-#define cuvidUnmapVideoFrame cuvidUnmapVideoFrame64
+#if defined(__MACVID_DEVPTR64) && !defined(__MACVID_INTERNAL)
+#define macvidMapVideoFrame      macvidMapVideoFrame64
+#define macvidUnmapVideoFrame    macvidUnmapVideoFrame64
 #endif
+
+
 
 /********************************************************************************************************************/
 //!
 //! Context-locking: to facilitate multi-threaded implementations, the following
 //! 4 functions provide a simple mutex-style host synchronization. If a non-NULL
-//! context is specified in CUVIDDECODECREATEINFO, the codec library will
+//! context is specified in MACVIDDECODECREATEINFO, the codec library will
 //! acquire the mutex associated with the given context before making any cuda
 //! calls. A multi-threaded application could create a lock associated with a
 //! context handle so that multiple threads can safely share the same cuda
 //! context:
-//!  - use cuCtxPopCurrent immediately after context creation in order to create
+//!  - use hipCtxPopCurrent immediately after context creation in order to create
 //!  a 'floating' context
-//!    that can be passed to cuvidCtxLockCreate.
+//!    that can be passed to macvidCtxLockCreate.
 //!  - When using a floating context, all cuda calls should only be made within
-//!  a cuvidCtxLock/cuvidCtxUnlock section.
+//!  a macvidCtxLock/macvidCtxUnlock section.
 //!
-//! NOTE: This is a safer alternative to cuCtxPushCurrent and cuCtxPopCurrent,
+//! NOTE: This is a safer alternative to hipCtxPushCurrent and hipCtxPopCurrent,
 //! and is not related to video decoder in any way (implemented as a critical
 //! section associated with cuCtx{Push|Pop}Current calls).
 /********************************************************************************************************************/
 
 /********************************************************************************************************************/
-//! \fn CUresult CUDAAPI cuvidCtxLockCreate(CUvideoctxlock *pLock, CUcontext
-//! ctx) This API is used to create CtxLock object
+//! \fn hipError_t MACAPI macvidCtxLockCreate(MACvideoctxlock *pLock, hipCtx_t ctx)
+//! This API is used to create CtxLock object
 /********************************************************************************************************************/
-extern CUresult CUDAAPI
-cuvidCtxLockCreate(CUvideoctxlock* pLock, CUcontext ctx);
+extern hipError_t MACAPI
+macvidCtxLockCreate(MACvideoctxlock* pLock, hipCtx_t ctx);
 
 /********************************************************************************************************************/
-//! \fn CUresult CUDAAPI cuvidCtxLockDestroy(CUvideoctxlock lck)
+//! \fn hipError_t MACAPI macvidCtxLockDestroy(MACvideoctxlock lck)
 //! This API is used to free CtxLock object
 /********************************************************************************************************************/
-extern CUresult CUDAAPI cuvidCtxLockDestroy(CUvideoctxlock lck);
+extern hipError_t MACAPI macvidCtxLockDestroy(MACvideoctxlock lck);
 
 /********************************************************************************************************************/
-//! \fn CUresult CUDAAPI cuvidCtxLock(CUvideoctxlock lck, unsigned int
+//! \fn hipError_t MACAPI macvidCtxLock(MACvideoctxlock lck, unsigned int
 //! reserved_flags) This API is used to acquire ctxlock
 /********************************************************************************************************************/
-extern CUresult CUDAAPI
-cuvidCtxLock(CUvideoctxlock lck, unsigned int reserved_flags);
+extern hipError_t MACAPI
+macvidCtxLock(MACvideoctxlock lck, unsigned int reserved_flags);
 
 /********************************************************************************************************************/
-//! \fn CUresult CUDAAPI cuvidCtxUnlock(CUvideoctxlock lck, unsigned int
+//! \fn hipError_t MACAPI macvidCtxUnlock(MACvideoctxlock lck, unsigned int
 //! reserved_flags) This API is used to release ctxlock
 /********************************************************************************************************************/
-extern CUresult CUDAAPI
-cuvidCtxUnlock(CUvideoctxlock lck, unsigned int reserved_flags);
+extern hipError_t MACAPI
+macvidCtxUnlock(MACvideoctxlock lck, unsigned int reserved_flags);
 
 /**********************************************************************************************/
 
@@ -1358,17 +1485,18 @@ cuvidCtxUnlock(CUvideoctxlock lck, unsigned int reserved_flags);
 // Auto-lock helper for C++ applications
 class CCtxAutoLock {
  private:
-  CUvideoctxlock m_ctx;
+  MACvideoctxlock m_ctx;
 
  public:
-  CCtxAutoLock(CUvideoctxlock ctx) : m_ctx(ctx) {
-    cuvidCtxLock(m_ctx, 0);
+  CCtxAutoLock(MACvideoctxlock ctx) : m_ctx(ctx) {
+    macvidCtxLock(m_ctx, 0);
   }
 
   ~CCtxAutoLock() {
-    cuvidCtxUnlock(m_ctx, 0);
+    macvidCtxUnlock(m_ctx, 0);
   }
 };
+
 #endif /* __cplusplus */
 
-#endif // __CUDA_VIDEO_H__
+#endif // __MAC_VIDEO_H__

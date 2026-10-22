@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include <cuda_runtime.h>
+#include <hip/hip_runtime.h>
 #include <cstdint>
 #include <optional>
 
@@ -62,7 +62,7 @@ void launch_nv12_to_rgb_kernel(
     int uv_pitch,
     int rgb_pitch,
     const float color_matrix[3][4],
-    cudaStream_t stream);
+    hipStream_t stream);
 
 void launch_p016_to_rgb16_kernel(
     const uint16_t* y_plane,
@@ -75,7 +75,7 @@ void launch_p016_to_rgb16_kernel(
     int rgb_pitch,
     int bit_depth,
     const float color_matrix[3][4],
-    cudaStream_t stream);
+    hipStream_t stream);
 
 // Convert a YUV frame (NV12 or P016) on GPU to an interleaved RGB tensor.
 //
@@ -86,7 +86,7 @@ void launch_p016_to_rgb16_kernel(
 torch::stable::Tensor convert_yuv_frame_to_rgb(
     UniqueAVFrame& av_frame,
     const StableDevice& device,
-    cudaStream_t nvdec_stream,
+    hipStream_t nvdec_stream,
     std::optional<torch::stable::Tensor> pre_allocated_output_tensor,
     const FrameDims& output_dims,
     bool is_p016,
@@ -112,6 +112,6 @@ void launch_rgb_to_nv12_kernel(
     int y_pitch,
     int uv_pitch,
     const float color_matrix[3][4],
-    cudaStream_t stream);
+    hipStream_t stream);
 
 } // namespace facebook::torchcodec
