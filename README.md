@@ -1,224 +1,136 @@
-[**Installation**](#installing-torchcodec) | [**Simple Example**](#using-torchcodec) | [**Detailed Example**](https://meta-pytorch.org/torchcodec/stable/generated_examples/) | [**Documentation**](https://meta-pytorch.org/torchcodec) | [**Contributing**](CONTRIBUTING.md) | [**License**](#license)
+<div align="center">
 
-# TorchCodec
+# TorchCodec for HCU
 
-TorchCodec is a Python library for decoding video and audio data into PyTorch
-tensors, on CPU and CUDA GPU. It also supports video and audio encoding on CPU!
-It aims to be fast, easy to use, and well integrated
-into the PyTorch ecosystem.  If you want to use PyTorch to train ML models on
-videos and audio, or run inference, TorchCodec is how you turn these into data.
+</div>
 
-We achieve these capabilities through:
+## Open Source Attribution
 
-* Pythonic APIs that mirror Python and PyTorch conventions.
-* Relying on [FFmpeg](https://www.ffmpeg.org/) to do the decoding and encoding.
-  TorchCodec uses the version of FFmpeg you already have installed. FFmpeg is a
-  mature library with broad coverage available on most systems. It is, however,
-  not easy to use. TorchCodec abstracts FFmpeg's complexity to ensure it is used
-  correctly and efficiently.
-* Returning data as PyTorch tensors, ready to be fed into PyTorch transforms
-  or used directly to train models.
+This repository is based on [TorchCodec](https://github.com/meta-pytorch/torchcodec.git) and contains changes for HCU/HIP and MacCodecSDK environments.
 
-## Usage Examples
+* Direct upstream: [Meta PyTorch TorchCodec](https://github.com/meta-pytorch/torchcodec.git)
+* Upstream branch: release/0.15
+* Upstream tag: v0.15.0
+* Upstream baseline commit: dc0f10da1fa2c807dedb7ed97de7b36d762b968b
+* Third-party inventory: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+* License: BSD-3-Clause
+* Upstream-derived historical reference: [README_ORIGIN.md](README_ORIGIN.md)
 
-Below are some examples of what you can do with TorchCodec. For more detailed
-examples and more use-cases, [check out our
-documentation](https://meta-pytorch.org/torchcodec/stable/generated_examples/)!
+## Modification Scope
 
-#### Video Decoding
+The changes adapt TorchCodec decoding, encoding, build, packaging, and tests for HCU/HIP and MacCodecSDK. Unless explicitly stated otherwise, upstream-originated files remain governed by their inherited BSD-3-Clause license terms.
 
-```python
-from torchcodec.decoders import VideoDecoder
+Modified by Hygon Information Technology Co., Ltd.
 
-device = "cpu"  # or e.g. "cuda" !
-decoder = VideoDecoder("path/to/video.mp4", device=device)
+## Build and Installation
 
-decoder.metadata
-# VideoStreamMetadata:
-#   num_frames: 250
-#   duration_seconds: 10.0
-#   bit_rate: 31315.0
-#   codec: h264
-#   average_fps: 25.0
-#   ... (truncated output)
+### Requirements
 
-# Simple Indexing API
-decoder[0]  # uint8 tensor of shape [C, H, W]
-decoder[0 : -1 : 20]  # uint8 stacked tensor of shape [N, C, H, W]
+* DTK 26.04.1
+* Python >= 3.10
+* PyTorch built for the target HCU environment, Pytorch >= 2.12
+* MacCodecSDK built for the target HCU environment
+* Pybind11 built for the target HCU environment
 
-# Indexing, with PTS and duration info:
-decoder.get_frames_at(indices=[2, 100])
-# FrameBatch:
-#   data (shape): torch.Size([2, 3, 270, 480])
-#   pts_seconds: tensor([0.0667, 3.3367], dtype=torch.float64)
-#   duration_seconds: tensor([0.0334, 0.0334], dtype=torch.float64)
+### Prepare the Environment
 
-# Time-based indexing with PTS and duration info
-decoder.get_frames_played_at(seconds=[0.5, 10.4])
-# FrameBatch:
-#   data (shape): torch.Size([2, 3, 270, 480])
-#   pts_seconds: tensor([ 0.4671, 10.3770], dtype=torch.float64)
-#   duration_seconds: tensor([0.0334, 0.0334], dtype=torch.float64)
+```Bash
+source /opt/dtk/env.sh
+curl -f -C - \
+    -o MacCodecSDK-V1.23.tar.gz \
+    "https://download.sourcefind.cn:65024/file/5/编解码开发工具/开发工具/MacCodecSDK/MacCodecSDK-V1.23.tar.gz"
+tar -xzvf MacCodecSDK-V1.23.tar.gz
+source MacCodecSDK/env.sh
+pip install pybind11
 ```
 
-You can use the following snippet to generate a video with FFmpeg and try out
-the `VideoDecoder`:
+### Build from Source
 
-```bash
-ffmpeg -f lavfi -i testsrc2=size=640x400:duration=10:rate=25 /tmp/output_video.mp4
+Build the source wheel with the HCU toolchain:
+
+```Bash
+export ENABLE_CUDA=1
+export I_CONFIRM_THIS_IS_NOT_A_LICENSE_VIOLATION=True
+export pybind11_DIR=/usr/local/lib/python3.10/dist-packages/pybind11/share/cmake/pybind11/
+
+CC=hipcc CXX=hipcc python setup.py bdist_wheel
 ```
 
-#### Encoding
+### Package and Install
 
-```python
-from torchcodec.encoders import Encoder
+Repair the generated wheel for the current manylinux platform:
 
-encoder = Encoder()
-video_stream = encoder.add_video(
-    height=height, width=width, frame_rate=frame_rate,
-)
-audio_stream = encoder.add_audio(
-    sample_rate=sample_rate, num_channels=num_channels,
-)
-with encoder.open_file("output.mp4"):
-    video_stream.add_frames(frames_batch_0)
-    audio_stream.add_samples(samples_batch_0)
-    video_stream.add_frames(frames_batch_1)
-    audio_stream.add_samples(samples_batch_1)
-    # ...
+```Bash
+mkdir -p manylinux
+export PYTHON_VERSION="$(python3 -c 'import platform; print(platform.python_version())')"
+export TORCH_LOCATION=$(pip show torch | awk -F': ' '/^Location:/ {print $2}')
+export LD_LIBRARY_PATH="${TORCH_LOCATION}/torch/lib:${LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH="${TORCH_LOCATION}/torchcodec:${LD_LIBRARY_PATH}"
+export PLATFORM=$(ldd --version | awk '{print $NF}' | head -n1 | awk -F "." '{print "manylinux_"$1"_"$2"_x86_64"}')
+pip install auditwheel patchelf
+
+auditwheel repair --plat "${PLATFORM}" --only-plat \
+    --exclude libgalaxyhip.so.5 \
+    --exclude libMIOpen.so.1 \
+    --exclude librccl.so.1 \
+    --exclude libhipblas.so.0 \
+    --exclude libhipfft.so \
+    --exclude libhiprand.so.1 \
+    --exclude libhipsolver.so.0 \
+    --exclude libhipsparse.so.0 \
+    --exclude libhipnn.so \
+    --exclude librocblas.so.0 \
+    --exclude librocsolver.so.0 \
+    --exclude librocfft.so.0 \
+    --exclude librocrand.so.1 \
+    --exclude librocsparse.so.0 \
+    --exclude librocm_smi64.so.2 \
+    --exclude librocfft-device-0.so.0 \
+    --exclude librocfft-device-1.so.0 \
+    --exclude librocfft-device-2.so.0 \
+    --exclude librocfft-device-3.so.0 \
+    --exclude libc10.so \
+    --exclude libc10_hip.so \
+    --exclude libtorch_cpu.so \
+    --exclude libtorch_hip.so \
+    --exclude libtorch_python.so \
+    --exclude libtorch.so \
+    --exclude libsox.so \
+    --exclude libomp.so \
+    --exclude libhipblaslt.so.0 \
+    --exclude libhipblas.so.2 \
+    --exclude libhipfft.so.0 \
+    --exclude libhipsparse.so.1 \
+    --exclude librocblas.so.4 \
+    --exclude librocsparse.so.1 \
+    --exclude libnuma.so.1 \
+    --exclude 'libpython*' \
+    -w ./manylinux \
+    dist/*.whl
+
+pip install ./manylinux/torchcodec-*.whl --no-deps --force-reinstall
 ```
 
-## Installing TorchCodec
+Source wheels are written to `dist/`, and repaired wheels are written to `manylinux/`.
 
-1. Install FFmpeg, if it's not already installed. TorchCodec supports all major
-   FFmpeg versions in [4, 8]. Linux distributions usually come with FFmpeg
-   pre-installed. You'll need FFmpeg that comes with separate shared libraries.
-   This is especially relevant for Windows users: these are usually called the
-   "shared" releases.
+## Testing and Accuracy
 
-   If FFmpeg is not already installed, or you need a more recent version, an
-   easy way to install it is to use `conda`:
+Start a new terminal that has not sourced the MacCodecSDK environment, then run the configured public TorchCodec test modules:
 
-   ```bash
-   conda install "ffmpeg"
-   # or
-   conda install "ffmpeg" -c conda-forge
-   ```
-
-2. Install PyTorch and TorchCodec:
-
-   ```bash
-   pip install torch torchcodec
-   ```
-
-   That's it! On Linux x86 and aarch64, this will install CUDA-enabled wheels by
-   default (matching the default behavior of `pip install torch`). These wheels
-   should *still* work even if you do not have a GPU on your machine. On macOS
-   and Windows this will install CPU-only wheels. CPU wheels are available for
-   Linux (x86_64 and aarch64), macOS, and Windows.
-
-### CUDA support
-
-CUDA-enabled wheels are installed by default on Linux. For Windows, you'll need
-to pass `--index-url` as described below.
-
-Make sure you have a GPU with NVDEC hardware that can decode the format you
-want. Refer to Nvidia's GPU support matrix
-[here](https://developer.nvidia.com/video-encode-and-decode-gpu-support-matrix-new).
-
-You will need the `libnvrtc` CUDA library, which is usually part of the CUDA
-Toolkit.
-
-To select a specific CUDA Toolkit version, use `--index-url`. Make sure to
-install the corresponding PyTorch version as well (refer to the
-[official instructions](https://pytorch.org/get-started/locally/)):
-
-```bash
-# This corresponds to CUDA Toolkit version 13.0.
-pip install torch torchcodec --index-url=https://download.pytorch.org/whl/cu130
+```Bash
+source /opt/dtk/env.sh
+source MacCodecSDK/env.sh
+export IN_FBCODE_TORCHCODEC=1
+python -m pytest test -vs
 ```
 
-Make sure your FFmpeg has NVDEC support:
+## References
 
-```bash
-ffmpeg -decoders | grep -i nvidia
-# This should show a line like this:
-# V..... h264_cuvid           Nvidia CUVID H264 decoder (codec h264)
-```
-
-To check that FFmpeg libraries work with NVDEC correctly you can decode a
-generated test video:
-
-```bash
-ffmpeg -hwaccel cuda -hwaccel_output_format cuda -f lavfi -i testsrc2=duration=1 -f null -
-```
-
-### CPU-only installation
-
-To install CPU-only wheels explicitly (e.g. on Linux where CUDA wheels are the
-default):
-
-```bash
-pip install torchcodec --index-url=https://download.pytorch.org/whl/cpu
-```
-
-### XPU support
-
-Intel GPUs (XPU) support requires a stand-alone plugin for TorchCodec:
-
-```bash
-pip install torchcodec-xpu --extra-index-url=https://download.pytorch.org/whl/xpu
-```
-
-For any XPU-related support, please refer to
-https://github.com/intel/torchlib-xpu.
-
-
-### Compatibility with `torch` versions
-
-The following table indicates the compatibility between versions of
-`torchcodec`, `torch` and Python.
-
-| `torchcodec`       | `torch`            | Python              |
-| ------------------ | ------------------ | ------------------- |
-| `main` / `nightly` | `main` / `nightly` | `>=3.10`, `<=3.14`   |
-| `0.14`             | `>=2.11`             | `>=3.10`, `<=3.14`   |
-| `0.13`             | `>=2.11`             | `>=3.10`, `<=3.14`   |
-| `0.12`             | `>=2.11`             | `>=3.10`, `<=3.14`   |
-
-<details>
-    <summary>older versions</summary>
-
-| `torchcodec`       | `torch`            | Python              |
-| ------------------ | ------------------ | ------------------- |
-| `0.11`             | `2.11`             | `>=3.10`, `<=3.14`   |
-| `0.10`             | `2.10`             | `>=3.10`, `<=3.14`   |
-| `0.9`              | `2.9`              | `>=3.10`, `<=3.14`   |
-| `0.8`              | `2.9`              | `>=3.10`, `<=3.13`   |
-| `0.7`              | `2.8`              | `>=3.9`, `<=3.13`   |
-| `0.6`              | `2.8`              | `>=3.9`, `<=3.13`   |
-| `0.5`              | `2.7`              | `>=3.9`, `<=3.13`   |
-| `0.4`              | `2.7`              | `>=3.9`, `<=3.13`   |
-| `0.3`              | `2.7`              | `>=3.9`, `<=3.13`   |
-| `0.2`              | `2.6`              | `>=3.9`, `<=3.13`   |
-| `0.1`              | `2.5`              | `>=3.9`, `<=3.12`   |
-| `0.0.3`            | `2.4`              | `>=3.8`, `<=3.12`   |
-
-</details>
-
-
-## Contributing
-
-We welcome contributions to TorchCodec! Please see our [contributing
-guide](CONTRIBUTING.md) for more details.
+* [TorchCodec direct upstream](https://github.com/meta-pytorch/torchcodec.git)
+* [Upstream-derived historical reference](README_OGIGIN.md)
 
 ## License
 
-TorchCodec is released under the [BSD 3 license](./LICENSE).
+BSD-3-Clause License
 
-However, TorchCodec may be used with code not written by Meta which may be
-distributed under different licenses.
-
-For example, if you build TorchCodec with ENABLE_CUDA=1 or use the CUDA-enabled
-release of torchcodec, please review CUDA's license here:
-[Nvidia licenses](https://docs.nvidia.com/cuda/eula/index.html).
+Additional modifications copyright: Copyright 2026 Hygon Information Technology Co., Ltd.

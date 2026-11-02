@@ -25,6 +25,9 @@
  * OTHER DEALINGS IN THE SOFTWARE.
  */
 
+// Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+// SPDX-License-Identifier: BSD-3-Clause
+
 /*****************************************************************************************************/
 //! \file macviddec.h
 //! MACDECODE API provides video decoding interface to MAC HCU devices.

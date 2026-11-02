@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+# SPDX-License-Identifier: BSD-3-Clause
+
 # Single source of truth for torchcodec's _core C++ source file lists.
 #
 # These lists are consumed by BOTH build systems so that adding or removing a
