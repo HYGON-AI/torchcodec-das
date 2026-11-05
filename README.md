@@ -119,7 +119,6 @@ Start a new terminal that has not sourced the MacCodecSDK environment, then run 
 
 ```Bash
 source /opt/dtk/env.sh
-source MacCodecSDK/env.sh
 export IN_FBCODE_TORCHCODEC=1
 python -m pytest test -vs
 ```
