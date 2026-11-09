@@ -1,5 +1,9 @@
 build/
 dist/
+manylinux/
+MacCodecSDK/
+log/
+publish/
 src/TorchCodec.egg-info/
 test/plugin/torchcodec_test_plugin.egg-info/
 */**/__pycache__

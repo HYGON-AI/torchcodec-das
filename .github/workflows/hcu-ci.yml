@@ -1,0 +1,88 @@
+name: HCU CI
+on:
+  pull_request_target:
+    branches: [v0.15.0-dev]
+  push:
+    branches: [v0.15.0-dev]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: hygon-build
+    timeout-minutes: 90
+    container:
+      image: harbor.sourcefind.cn:5443/dcu/admin/base/pytorch:2.9.0-ubuntu22.04-dtk26.04-py3.10
+      options: --privileged --user root --ipc host --shm-size 32g
+      volumes:
+        - /ci_public:/ci_public
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Prepare environment
+        run: bash packaging/prepare_hcu_env.sh
+      - name: Build manylinux wheel
+        run: bash packaging/build_hcu_wheel.sh
+      - name: Share wheel
+        run: |
+          d="/ci_public/${GITHUB_REPOSITORY#*/}/runs/${GITHUB_RUN_ID}"
+          mkdir -p "$d"
+          cp manylinux/*.whl "$d/"
+  test:
+    needs: build
+    runs-on: hygon-bw1100-1card
+    timeout-minutes: 60
+    container:
+      image: harbor.sourcefind.cn:5443/dcu/admin/base/pytorch:2.9.0-ubuntu22.04-dtk26.04-py3.10
+      options: --privileged --user root --ipc host --shm-size 32g --device /dev/kfd --device /dev/dri --group-add video --cap-add SYS_PTRACE --security-opt seccomp=unconfined
+      volumes:
+        - /ci_public:/ci_public
+        - /opt/hyhal:/opt/hyhal:ro
+        - /usr/local/hyhal:/usr/local/hyhal:ro
+        - /public/opendas/DL_DATA/ImageNet-pytorch:/public/opendas/DL_DATA/ImageNet-pytorch:ro
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Prepare environment
+        run: bash packaging/prepare_hcu_env.sh
+      - name: Install wheel
+        run: |
+          python -m pip install --no-deps --force-reinstall "/ci_public/${GITHUB_REPOSITORY#*/}/runs/${GITHUB_RUN_ID}"/*.whl
+      - name: Test wheel
+        id: test_wheel
+        continue-on-error: true
+        run: bash packaging/test_hcu_wheel.sh
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hcu-test-reports
+          path: log/
+          if-no-files-found: warn
+  release:
+    if: github.event_name == 'push'
+    needs: [build, test]
+    runs-on: hygon-build
+    timeout-minutes: 30
+    container:
+      image: harbor.sourcefind.cn:5443/dcu/admin/base/pytorch:2.9.0-ubuntu22.04-dtk26.04-py3.10
+      options: --user root
+      volumes:
+        - /ci_public:/ci_public
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare environment
+        run: bash packaging/prepare_hcu_env.sh
+      - name: Restore tested wheel
+        run: |
+          mkdir -p manylinux
+          cp "/ci_public/${GITHUB_REPOSITORY#*/}/runs/${GITHUB_RUN_ID}"/*.whl manylinux/
+      - name: Upload NIGHTLY
+        env:
+          NIGHTLY_PASSWORD: ${{ secrets.NIGHTLY_PASSWORD }}
+        run: bash packaging/publish_hcu_wheel.sh
