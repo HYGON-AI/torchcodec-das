@@ -13,4 +13,4 @@ bash packaging/build_hcu_wheel.sh
 bash packaging/test_hcu_wheel.sh
 ```
 
-The build script checks DTK, torch, and aicc, installs MacCodecSDK and rppHeaderLib, replaces RPP in DTK, builds and installs the wheel. Its output is `manylinux/*.whl`. CI prepares the environment once in a GPU container, then builds, tests, and publishes in that container. Test failures produce `log/*.log` and `log/*.xml`; the CI test step uses `continue-on-error: true`. Only push runs `packaging/publish_hcu_wheel.sh` with `NIGHTLY_PASSWORD` from a repository secret.
+The build script checks DTK, torch, and aicc, installs MacCodecSDK and rppHeaderLib, replaces RPP in DTK, builds and installs the wheel. Its output is `manylinux/*.whl`. CI prepares the environment once in a GPU container, then builds, tests, and publishes in that container. The test script prints bounded per-module results and keeps full output in `log/*.log` and `log/*.xml`; the CI test step uses `continue-on-error: true`. Only push runs `packaging/publish_hcu_wheel.sh` with `NIGHTLY_PASSWORD` from a repository secret.
