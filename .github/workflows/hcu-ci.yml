@@ -7,12 +7,12 @@ on:
 permissions:
   contents: read
 jobs:
-  build:
-    runs-on: hygon-build
-    timeout-minutes: 90
+  build-test-release:
+    runs-on: hygon-bw1100-1card
+    timeout-minutes: 180
     container:
       image: harbor.sourcefind.cn:5443/dcu/admin/base/pytorch:2.9.0-ubuntu22.04-dtk26.04-py3.10
-      options: --privileged --user root --ipc host --shm-size 32g
+      options: --privileged --user root --ipc host --shm-size 32g --device /dev/kfd --device /dev/dri --group-add video --cap-add SYS_PTRACE --security-opt seccomp=unconfined
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,31 +29,7 @@ jobs:
           name: hcu-wheel
           path: manylinux/*.whl
           if-no-files-found: error
-  test:
-    needs: build
-    runs-on: hygon-bw1100-1card
-    timeout-minutes: 60
-    container:
-      image: harbor.sourcefind.cn:5443/dcu/admin/base/pytorch:2.9.0-ubuntu22.04-dtk26.04-py3.10
-      options: --privileged --user root --ipc host --shm-size 32g --device /dev/kfd --device /dev/dri --group-add video --cap-add SYS_PTRACE --security-opt seccomp=unconfined
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - name: Prepare environment
-        run: bash packaging/prepare_hcu_env.sh
-      - name: Download wheel
-        uses: actions/download-artifact@v4
-        with:
-          name: hcu-wheel
-          path: manylinux/
-      - name: Install wheel
-        run: |
-          python -m pip install --no-deps --force-reinstall manylinux/*.whl
       - name: Test wheel
-        id: test_wheel
         continue-on-error: true
         run: bash packaging/test_hcu_wheel.sh
       - name: Upload test reports
@@ -63,24 +39,9 @@ jobs:
           name: hcu-test-reports
           path: log/
           if-no-files-found: warn
-  release:
-    if: github.event_name == 'push'
-    needs: [build, test]
-    runs-on: hygon-build
-    timeout-minutes: 30
-    container:
-      image: harbor.sourcefind.cn:5443/dcu/admin/base/pytorch:2.9.0-ubuntu22.04-dtk26.04-py3.10
-      options: --user root
-    steps:
-      - uses: actions/checkout@v4
-      - name: Prepare environment
-        run: bash packaging/prepare_hcu_env.sh
-      - name: Download tested wheel
-        uses: actions/download-artifact@v4
-        with:
-          name: hcu-wheel
-          path: manylinux/
       - name: Upload NIGHTLY
+        if: github.event_name == 'push'
         env:
           NIGHTLY_PASSWORD: ${{ secrets.NIGHTLY_PASSWORD }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash packaging/publish_hcu_wheel.sh
