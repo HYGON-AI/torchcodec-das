@@ -9,12 +9,17 @@ command -v aicc >/dev/null || { echo 'aicc is missing' >&2; exit 1; }
 python -c 'import torch' || { echo 'torch is missing' >&2; exit 1; }
 
 python -m pip install 'setuptools>=81,<82' wheel auditwheel patchelf pybind11
+if [[ ! -e /usr/lib/x86_64-linux-gnu/librt.so ]]; then
+  ln -s /lib/x86_64-linux-gnu/librt.so.1 /usr/lib/x86_64-linux-gnu/librt.so
+fi
 if [[ ! -f MacCodecSDK/env.sh ]]; then
   curl -fL --retry 3 -o /tmp/MacCodecSDK-V1.23.tar.gz \
     'https://download.sourcefind.cn:65024/file/5/编解码开发工具/开发工具/MacCodecSDK/dtk26.04.1/MacCodecSDK-V1.23.tar.gz'
   tar xzf /tmp/MacCodecSDK-V1.23.tar.gz
 fi
+set +u
 source MacCodecSDK/env.sh
+set -u
 export ENABLE_CUDA=1 I_CONFIRM_THIS_IS_NOT_A_LICENSE_VIOLATION=True
 export pybind11_DIR="$(python -m pybind11 --cmakedir)"
 CC=hipcc CXX=hipcc python setup.py bdist_wheel
