@@ -24,9 +24,9 @@ download() {
 }
 
 cd "$WORKDIR"
-download MacCodecSDK-V1.23.tar.gz \
-  'https://download.sourcefind.cn:65024/file/5/%E7%BC%96%E8%A7%A3%E7%A0%81%E5%BC%80%E5%8F%91%E5%B7%A5%E5%85%B7/%E5%BC%80%E5%8F%91%E5%B7%A5%E5%85%B7/MacCodecSDK/dtk26.04.1/MacCodecSDK-V1.23.tar.gz'
-tar -zxf MacCodecSDK-V1.23.tar.gz
+download MacCodecSDK-dtk-cbc635db-e8fbe21c-centos-7.6-umd-mergeid-339-vaapi.tar.gz \
+  'https://zzefile.scnet.cn:65011/efile/s/d/cWlhbnlqMQ==/7bffe8378d16a7db'
+tar -zxf MacCodecSDK-dtk-cbc635db-e8fbe21c-centos-7.6-umd-mergeid-339-vaapi.tar.gz
 source "$WORKDIR/MacCodecSDK/env.sh"
 
 download rppHeaderLib.tar.gz \
