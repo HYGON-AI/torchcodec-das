@@ -18,8 +18,15 @@ if ! command -v aicc >/dev/null; then
 fi
 command -v aicc >/dev/null || { echo 'aicc installation failed' >&2; exit 1; }
 
-python -m pip install \
-  'http://10.16.1.201:9929/das_nightly/dtk2604-rc4/+f/55c/e60571f73a277/torch-2.12.0+dtk2604.2611052218.g78bb65-cp310-cp310-manylinux_2_28_x86_64.whl#sha256=55ce60571f73a2779c2b2d7f08d4d7a0ef9d27f3c9d54974faee461738988dbe'
+repo_root="$(cd "$(dirname "$0")/.." && pwd)"
+selection="$(python "$repo_root/packaging/select_hcu_wheels.py" \
+  http://10.16.1.201:9929/das_nightly/dtk2604-rc4/+simple/ \
+  http://12.12.12.201:9929/das_nightly/dtk2604-rc4/+simple/)"
+mapfile -t wheel_urls <<< "$selection"
+python -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple "${wheel_urls[@]}"
 python -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple \
   numpy==2.1.0 scipy==1.13.1 numba==0.61.2 \
-  tensorboard==2.18.0 tensorboard-data-server==0.7.2 pandas==2.2.3
+  tensorboard==2.18.0 tensorboard-data-server==0.7.2 pandas==2.2.3 \
+  'pytest>=8.2,<9' 'pytest-asyncio>=0.24,<1' 'pluggy>=1.5,<2' pillow \
+  'setuptools>=81,<82' \
+  'http://10.16.1.201:9929/open/deps/+f/600/4bb8d8b831c55/hcusmi-1.0.0+630c16a6.dirty-py3-none-any.whl#sha256=6004bb8d8b831c552a867633ac0c91102f4e8b9882e7b0e1387bd5421c31131b'

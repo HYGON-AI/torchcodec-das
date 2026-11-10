@@ -3,7 +3,6 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source /opt/dtk/env.sh
 export IN_FBCODE_TORCHCODEC=1
-python -m pip install 'pytest>=8.2,<9' 'pytest-asyncio>=0.24,<1' 'pluggy>=1.5,<2' pillow
 mkdir -p log
 status=0
 for name in decoders encoders frame_dataclasses logging metadata ops policy samplers version transform_ops; do
