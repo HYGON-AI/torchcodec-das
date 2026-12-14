@@ -11,7 +11,7 @@ jobs:
     runs-on: hygon-bw1100-1card
     timeout-minutes: 180
     container:
-      image: harbor.sourcefind.cn:5443/dcu/admin/base/pytorch:2.9.0-ubuntu22.04-dtk26.04-py3.10
+      image: harbor.sourcefind.cn:5443/hcu/admin/base/pytorch:2.9.0-ubuntu22.04-dtk26.04-py3.10
       options: --privileged --user root --ipc host --shm-size 32g --device /dev/kfd --device /dev/dri --group-add video --cap-add SYS_PTRACE --security-opt seccomp=unconfined
     steps:
       - uses: actions/checkout@v4
