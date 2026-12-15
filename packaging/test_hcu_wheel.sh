@@ -24,7 +24,7 @@ skipped = sum(case.find("skipped") is not None for case in cases)
 print(f"{sys.argv[1]}: {len(cases) - len(failures) - len(errors) - skipped} passed, "
       f"{len(failures)} failed, {len(errors)} errors, {skipped} skipped")
 for case, issue in (failures + errors)[:3]:
-    message = (issue.get("message") or "").splitlines()[0][:180]
+    message = ((issue.get("message") or "").splitlines() or [""])[0][:180]
     print(f"  {case.get('classname', '')}.{case.get('name', '')}: {message}")
 remaining = len(failures) + len(errors) - 3
 if remaining > 0:
