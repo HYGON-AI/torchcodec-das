@@ -43,7 +43,16 @@ projects = {
 }
 
 for project, (wheel_name, version, suffix) in projects.items():
-    prefix = re.escape(f"{wheel_name}-{version}+{args.dtk}{suffix}.")
+    local_prefix = (
+        r"(?:das\.opt1\.)?"
+        if project == "torchvision" and args.dtk == "dtk2610" and args.torch == "2.12.0"
+        else ""
+    )
+    prefix = (
+        re.escape(f"{wheel_name}-{version}+")
+        + local_prefix
+        + re.escape(f"{args.dtk}{suffix}.")
+    )
     pattern = re.compile(rf"^{prefix}(\d{{10}})\.")
     candidates = []
     for base in args.index:
