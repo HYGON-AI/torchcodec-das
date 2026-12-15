@@ -1,6 +1,7 @@
 name: HCU CI
 on:
-  pull_request_target:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled]
     branches: [v0.15.0-dev]
   push:
     branches: [v0.15.0-dev]
@@ -8,40 +9,82 @@ permissions:
   contents: read
 jobs:
   build-test-release:
+    if: ${{ github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'ready-hcu') }}
+    name: ${{ matrix.name }}
     runs-on: hygon-bw1100-1card
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: dtk26041-torch2120
+            dtk: '26041'
+            python: cp310
+            torch: 2.12.0
+            torchvision: 0.27.0
+            triton: 3.7.0
+            image: harbor.sourcefind.cn:5443/hcu/admin/base/pytorch:2.9.0-ubuntu22.04-dtk26.04-py3.10
+            build_script: packaging/build_hcu_wheel.sh
+          - name: dtk2610-torch2110
+            dtk: '2610'
+            python: cp312
+            torch: 2.11.0
+            torchvision: 0.26.0
+            triton: 3.6.0
+            image: 10.16.1.152:5000/hcu/base/dtk:26.10-rockylinux8.6-py3.12
+            build_script: packaging/build_hcu_wheel_2610.sh
+          - name: dtk2610-torch2120
+            dtk: '2610'
+            python: cp312
+            torch: 2.12.0
+            torchvision: 0.27.0
+            triton: 3.7.0
+            image: 10.16.1.152:5000/hcu/base/dtk:26.10-rockylinux8.6-py3.12
+            build_script: packaging/build_hcu_wheel_2610.sh
     container:
-      image: harbor.sourcefind.cn:5443/hcu/admin/base/pytorch:2.9.0-ubuntu22.04-dtk26.04-py3.10
+      image: ${{ matrix.image }}
       options: --privileged --user root --ipc host --shm-size 32g --device /dev/kfd --device /dev/dri --group-add video --cap-add SYS_PTRACE --security-opt seccomp=unconfined
+    env:
+      HCU_DTK: ${{ matrix.dtk }}
+      HCU_PYTHON: ${{ matrix.python }}
+      HCU_TORCH: ${{ matrix.torch }}
+      HCU_TORCHVISION: ${{ matrix.torchvision }}
+      HCU_TRITON: ${{ matrix.triton }}
     steps:
       - uses: actions/checkout@v4
         with:
-          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Prepare environment
         run: bash packaging/prepare_hcu_env.sh
       - name: Build manylinux wheel
-        run: bash packaging/build_hcu_wheel.sh
+        id: build
+        run: bash "${{ matrix.build_script }}"
       - name: Upload wheel
         uses: actions/upload-artifact@v4
         with:
-          name: hcu-wheel
+          name: hcu-wheel-${{ matrix.name }}
           path: manylinux/*.whl
           if-no-files-found: error
       - name: Test wheel
+        id: test
         continue-on-error: true
         run: bash packaging/test_hcu_wheel.sh
+      - name: Summarize tests
+        if: always()
+        run: python packaging/summarize_hcu_tests.py "${{ matrix.name }}"
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: hcu-test-reports
+          name: hcu-test-reports-${{ matrix.name }}
           path: log/
           if-no-files-found: warn
       - name: Upload NIGHTLY
-        if: github.event_name == 'push'
+        if: ${{ always() && github.event_name == 'push' && steps.build.outcome == 'success' }}
         env:
           NIGHTLY_PASSWORD: ${{ secrets.NIGHTLY_PASSWORD }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash packaging/publish_hcu_wheel.sh
+      - name: Report test failure
+        if: ${{ always() && steps.test.outcome == 'failure' }}
+        run: exit 1

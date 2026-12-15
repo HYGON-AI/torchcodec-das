@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Select the newest compatible dated HCU wheels from the internal indexes."""
+"""Select the newest dated wheels matching one HCU build matrix entry."""
 
+import argparse
 import re
 import sys
 from html.parser import HTMLParser
@@ -20,37 +21,62 @@ class Links(HTMLParser):
                 self.hrefs.append(href)
 
 
-if sys.version_info[:2] != (3, 10):
-    raise SystemExit("HCU wheels require Python 3.10")
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--dtk", required=True)
+parser.add_argument("--python", required=True)
+parser.add_argument("--torch", required=True)
+parser.add_argument("--torchvision", required=True)
+parser.add_argument("--triton", required=True)
+parser.add_argument("--flash-attn", required=True)
+parser.add_argument("--index", action="append", required=True)
+args = parser.parse_args()
 
+if f"cp{sys.version_info.major}{sys.version_info.minor}" != args.python:
+    parser.error(f"Python {args.python} is required for this matrix entry")
+
+torch_tag = "torch" + args.torch.replace(".", "")
 projects = {
-    "torch": r"torch-2\.12\.0\+dtk2604\.(\d{10})\.",
-    "triton": r"triton-3\.7\.0\+dtk2604\.torch2120\.(\d{10})\.",
-    "flash-attn": r"flash_attn-2\.8\.4\+dtk2604\.torch2120\.(\d{10})\.",
-    "torchvision": r"torchvision-0\.27\.0\+dtk2604\.torch2120\.(\d{10})\.",
+    "torch": ("torch", args.torch, ""),
+    "triton": ("triton", args.triton, f".{torch_tag}"),
+    "flash-attn": ("flash_attn", args.flash_attn, f".{torch_tag}"),
+    "torchvision": ("torchvision", args.torchvision, f".{torch_tag}"),
 }
 
-for project, pattern in projects.items():
+for project, (wheel_name, version, suffix) in projects.items():
+    local_prefix = (
+        r"(?:das\.opt1\.)?"
+        if project == "torchvision" and args.dtk == "dtk2610" and args.torch == "2.12.0"
+        else ""
+    )
+    prefix = (
+        re.escape(f"{wheel_name}-{version}+")
+        + local_prefix
+        + re.escape(f"{args.dtk}{suffix}.")
+    )
+    pattern = re.compile(rf"^{prefix}(\d{{10}})\.")
     candidates = []
-    for base in sys.argv[1:]:
+    for base in args.index:
         page = urljoin(base.rstrip("/") + "/", project + "/")
-        parser = Links()
+        links = Links()
         try:
-            with urlopen(Request(page, headers={"User-Agent": "pip/26"}), timeout=30) as response:
-                parser.feed(response.read().decode())
+            request = Request(page, headers={"User-Agent": "pip/26"})
+            with urlopen(request, timeout=30) as response:
+                links.feed(response.read().decode())
         except OSError as exc:
             print(f"Cannot read {page}: {exc}", file=sys.stderr)
             continue
-        for href in parser.hrefs:
+        for href in links.hrefs:
             url = urljoin(page, href)
             filename = unquote(urlsplit(url).path.rsplit("/", 1)[-1])
-            if not filename.endswith(".whl") or "-cp310-cp310-manylinux_" not in filename:
+            if f"-{args.python}-{args.python}-manylinux_" not in filename:
                 continue
-            match = re.match(pattern, filename)
-            if match:
+            match = pattern.match(filename)
+            if match and filename.endswith(".whl"):
                 candidates.append((match.group(1), filename, url))
     if not candidates:
-        raise SystemExit(f"No compatible {project} wheel in the configured DTK 2604 indexes")
+        raise SystemExit(
+            f"No compatible {project} {version} wheel for {args.dtk}/{args.python}"
+        )
     _, filename, url = max(candidates)
     print(f"Selected {filename}", file=sys.stderr)
     print(url)
