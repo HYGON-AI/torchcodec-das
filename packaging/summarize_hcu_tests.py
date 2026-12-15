@@ -36,6 +36,15 @@ for report in reports:
         failures.append(f"`{case.get('classname', '')}.{case.get('name', '')}`")
 total_cells = " | ".join(f"**{value}**" for value in totals)
 lines.append(f"| **Total** | {total_cells} |")
+if reports:
+    print(
+        f"::notice title={label} test results::"
+        f"{totals[0]} passed, {totals[1]} failed, "
+        f"{totals[2]} errors, {totals[3]} skipped. "
+        "See this step for module counts and the test report artifact for XML/logs."
+    )
+else:
+    print(f"::warning title={label} test results::No JUnit XML reports were generated.")
 if not reports:
     lines.append("\nNo XML reports were generated; check the build or test step.")
 elif failures:
